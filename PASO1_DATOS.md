@@ -63,6 +63,16 @@ abs(respuesta - target) < 0.001
 
 La conversión no extrae respuestas desde razonamientos ni elimina separadores de miles: espera valores o textos que `float()` pueda interpretar. El programa se detiene si un `target` no puede convertirse a un número finito.
 
+Se revisaron las 4.989 muestras inválidas entre las 84.224 muestras de las 1.316 preguntas conservadas:
+
+| Contenido inválido | Cantidad |
+|---|---:|
+| Cadenas vacías (`""`) | 4.776 |
+| Listas, por ejemplo `[86, 42]` | 183 |
+| Otros textos | 30 |
+
+Solo cuatro muestras se vuelven numéricas al eliminar símbolos monetarios: `"$62.0"`, `"$-160"`, `"$120"` y `"$14.0"`. No se encontraron números con separadores de miles entre las inválidas. Las cuatro muestras equivalen aproximadamente al 0,00475 % del banco. Se mantiene la conversión definida para conservar la comparación con ASC; esta inspección no modifica respuestas ni utiliza aciertos para elegir reglas de limpieza. Las cadenas vacías explican aproximadamente el 95,73 % de las inválidas. La inspección caracteriza el campo `answers`; no determina por sí sola por qué falló la generación o extracción original.
+
 ### 3. Identificadores por pregunta
 
 A cada valor válido distinto se le asigna un ID entero desde cero, según su primera aparición. Las inválidas reciben `-1`.
@@ -130,8 +140,9 @@ La división es por pregunta, de modo que todas sus respuestas quedan en el mism
 | `modelo` | Escalar | Nombre del modelo |
 | `dataset` | Escalar | Nombre del dataset |
 | `semillas` | `[cantidad de semillas]` | Semillas de generación utilizadas |
+| `semilla_division` | Escalar | Semilla utilizada para dividir las preguntas |
 
-La semilla de división no se guarda como metadato, aunque sí se guardan los índices resultantes.
+La semilla de división se guarda como `semilla_division`, junto con los índices resultantes.
 
 Para cargarlo:
 
@@ -176,6 +187,6 @@ Ambos ayudan a caracterizar la dificultad de identificar la referencia. Por ejem
 
 El simulador leerá este banco y muestreará respuestas con reemplazo hasta `Nmax = 16`. Las políticas compartirán las mismas secuencias de evaluación y decidirán dónde detenerse. Se medirá el número de muestras utilizadas, el acuerdo con la referencia y el acierto frente a GSM8K.
 
-Los documentos originales deben reflejar que el banco elegido contiene 64 muestras y excluye dos preguntas sin referencia: su tamaño es cuatro veces `Nmax`, en lugar de las 40 muestras previstas inicialmente.
+La propuesta y el plan de trabajo ya reflejan el banco de 64 muestras (4 × `Nmax`) y la exclusión de las dos preguntas sin referencia.
 
 El `.gitignore` del proyecto excluye `*.npz` y `figuras/`. Por eso el banco y los histogramas se regeneran localmente; este documento y el script pueden versionarse en Git.

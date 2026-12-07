@@ -246,6 +246,7 @@ def construir(args):
         n1_banco=n1_banco, n2_banco=n2_banco, tie_flag=empate,
         idx_train=idx_train, idx_val=idx_val, idx_test=idx_test,
         idx_original=idx_original, excluidas=excluidas,
+        semilla_division=args.semilla_division,
         modelo=args.modelo, dataset=args.dataset, semillas=np.array(args.semillas),
     )
 

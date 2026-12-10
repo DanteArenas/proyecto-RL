@@ -19,6 +19,7 @@ Contiene 1.318 preguntas con 64 respuestas por pregunta. El código utiliza `ans
 Desde `~/RL/proyecto-RL`, con el entorno de Python del proyecto activado:
 
 ```bash
+source .venv/bin/activate
 python data.py inspeccionar --modelo code-davinci-002 --dataset gsm
 
 python data.py construir --modelo code-davinci-002 --dataset gsm --semillas 1

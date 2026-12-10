@@ -11,7 +11,7 @@ las semillas entre sí (sin inferir independencia estadística).
 `construir` genera bank.npz, imprime los números de control y guarda los dos
 histogramas de dificultad.
 
-Convenciones (las mismas de la propuesta v2):
+Convenciones:
 - Las respuestas se comparan como float, con igualdad exacta para agrupar (como
   ASC) y tolerancia 1e-3 contra la respuesta correcta.
 - Una muestra que no se puede leer como número es "inválida" (id -1): cuesta una

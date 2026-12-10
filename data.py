@@ -3,8 +3,8 @@
 Uso (desde proyecto-RL, con las salidas de ASC ya descargadas en
 ../AdaptiveConsistency/adaptive_consistency_outputs):
 
-    python paso1_datos.py inspeccionar
-    python paso1_datos.py construir --modelo code-davinci-002 --dataset gsm --semillas 1
+    python data.py inspeccionar
+    python data.py construir --modelo code-davinci-002 --dataset gsm --semillas 1
 
 `inspeccionar` lista modelos y datasets, muestra el formato de las filas y compara
 las semillas entre sí (sin inferir independencia estadística).

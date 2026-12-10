@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-El script [paso1_datos.py](paso1_datos.py) transforma las respuestas publicadas de AdaptiveConsistency (ASC) en un banco numérico que usarán el simulador y los métodos de parada del proyecto. No consulta un LLM ni genera respuestas nuevas.
+El script [data.py](data.py) transforma las respuestas publicadas de AdaptiveConsistency (ASC) en un banco numérico que usarán el simulador y los métodos de parada del proyecto. No consulta un LLM ni genera respuestas nuevas.
 
 El banco permite simular la llegada de respuestas y estudiar cuándo detenerse para conservar la decisión de la mayoría del banco completo, usando menos muestras. El muestreo con reemplazo y el límite de 16 muestras pertenecen al paso 2; el paso 1 prepara los datos.
 
@@ -19,9 +19,9 @@ Contiene 1.318 preguntas con 64 respuestas por pregunta. El código utiliza `ans
 Desde `~/RL/proyecto-RL`, con el entorno de Python del proyecto activado:
 
 ```bash
-python paso1_datos.py inspeccionar --modelo code-davinci-002 --dataset gsm
+python data.py inspeccionar --modelo code-davinci-002 --dataset gsm
 
-python paso1_datos.py construir --modelo code-davinci-002 --dataset gsm --semillas 1
+python data.py construir --modelo code-davinci-002 --dataset gsm --semillas 1
 ```
 
 La ruta de entrada predeterminada es `../AdaptiveConsistency/adaptive_consistency_outputs`, relativa al directorio desde el que se ejecuta el comando. Para usar otra ubicación, `--outputs RUTA` debe ir antes de `inspeccionar` o `construir`.

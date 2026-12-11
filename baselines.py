@@ -12,9 +12,31 @@ líder válida y terminar al alcanzar el horizonte.
 
 from numbers import Integral
 
+import numpy as np
 from scipy.special import betaincc
 
 from sim import CAMPOS
+
+
+# Grillas del experimento. Se definen a partir del horizonte, sin consultar
+# resultados de entrenamiento, validación ni prueba.
+NMAX = 16
+PRESUPUESTOS_SC = np.arange(1, NMAX + 1)
+MARGENES = np.arange(1, NMAX + 1)
+
+# Los dos mayores conteos cumplen n1 >= 1, 0 <= n2 <= n1 y n1+n2 <= NMAX.
+# El total puede incluir otras respuestas o inválidas. Los estados sin votos
+# válidos se excluyen porque no permiten parar.
+_n1, _n2 = np.meshgrid(
+    np.arange(1, NMAX + 1), np.arange(NMAX + 1), indexing="ij"
+)
+_validos = (_n2 <= _n1) & (_n1 + _n2 <= NMAX)
+
+# Con horizonte 16 hay 80 pares admisibles y 71 confianzas distintas.
+# Usamos exactamente la misma fórmula y comparación >= que politica_asc.
+# Algunos umbrales pueden dar el mismo comportamiento de primera parada;
+# conservarlos permite evaluar la grilla completa sin elegir valores a ojo.
+UMBRALES_ASC = np.unique(betaincc(_n1[_validos] + 1, _n2[_validos] + 1, 0.5))
 
 
 def politica_sc(estados, N):
@@ -34,7 +56,7 @@ def politica_sc(estados, N):
 
 
 def politica_margen(estados, m):
-    """Solicita parar cuando n1 - n2 >= m (se compararán m de 1 a 8).
+    """Solicita parar cuando n1 - n2 >= m (se compararán m de 1 a 16).
 
     Devuelve una máscara booleana con forma [Q, S, T].
     """

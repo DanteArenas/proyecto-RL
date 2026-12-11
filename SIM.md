@@ -45,6 +45,8 @@ Los IDs representan respuestas y son locales a cada pregunta. La inválida `-1` 
 
 La semilla de `generar_secuencias` controla el muestreo y no modifica el generador aleatorio global. Con el mismo banco, índices, parámetros y semilla se obtienen las mismas secuencias. Es una semilla distinta en su función de la semilla que dividió las preguntas en entrenamiento, validación y prueba.
 
+Para los experimentos se usa explícitamente `SEMILLAS = {"val": 1, "test": 2, "train_dp": 3}`, definida en `sim.py`. Todas las políticas de validación comparten las secuencias generadas con `SEMILLAS["val"]`; prueba y estimación de la DP usan sus respectivas semillas. El valor predeterminado `semilla=0` de la función no selecciona automáticamente un conjunto: hay que pasar la semilla correspondiente.
+
 ## Evaluación de una política
 
 Una política entrega una máscara booleana `paradas` con forma `[Q, S, T]`: `True` significa que quiere detenerse en esa posición. El evaluador:
@@ -76,13 +78,13 @@ La ejecución directa solo comprueba la carga del banco e imprime su tamaño. No
 Para ejecutar el flujo completo, usa este ejemplo desde Python en ese mismo directorio. La política ilustrativa pide parar cuando el margen alcanza 2:
 
 ```python
-from sim import CAMPOS, cargar_banco, generar_secuencias, trayectorias, evaluar
+from sim import CAMPOS, SEMILLAS, cargar_banco, generar_secuencias, trayectorias, evaluar
 
 banco = cargar_banco()
 indices = banco["idx_val"]
 
 # Preparar una vez y reutilizar con todas las políticas que se comparen.
-secuencias = generar_secuencias(banco, indices, semilla=0)
+secuencias = generar_secuencias(banco, indices, semilla=SEMILLAS["val"])
 estados = trayectorias(secuencias)
 
 # Una decisión por pregunta, secuencia e instante, sin mirar muestras futuras.

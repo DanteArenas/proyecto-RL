@@ -5,6 +5,11 @@ from collections import Counter
 import numpy as np
 
 
+# Semillas de muestreo por conjunto; no son la semilla de división de data.py.
+# Todas las políticas de un mismo conjunto deben reutilizar sus secuencias.
+SEMILLAS = {"val": 1, "test": 2, "train_dp": 3}
+
+
 def cargar_banco(ruta="bank.npz"):
     """Carga los arreglos del banco en un diccionario y cierra el archivo."""
     with np.load(ruta, allow_pickle=False) as archivo:

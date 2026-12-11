@@ -100,6 +100,25 @@ print("Accuracy frente a GSM8K:", resultados["acierto"].mean())
 
 Durante el desarrollo se usa validación. Prueba se reserva para la evaluación final, después de fijar las políticas y sus parámetros.
 
+## Chequeo reproducible contra ASC
+
+Desde el directorio del proyecto, con el entorno activado:
+
+```bash
+python chequeo_asc.py
+```
+
+[chequeo_asc.py](chequeo_asc.py) compara el simulador con `scripts/eval_outputs.py` del checkout local de AdaptiveConsistency. Usa las primeras 40 respuestas en su orden, sin remuestreo, y el umbral Beta 0,95. Verifica las decisiones del criterio Beta y los instantes de parada por pregunta. Incluye las dos preguntas excluidas en el denominador y añade sus 40 muestras al costo, comprobando previamente que ASC tampoco pueda convertir sus respuestas.
+
+| Resultado | ASC original | Proyecto |
+|---|---:|---:|
+| Aciertos sobre 1.318 preguntas | 1.071 | 1.073 |
+| Accuracy | 81,26 % | 81,41 % |
+| Muestras totales | 18.200 | 18.200 |
+| Muestras promedio | 13,808801 | 13,808801 |
+
+Las paradas coinciden en todas las preguntas. La diferencia de accuracy se debe al desempate: ASC conserva la primera respuesta en aparecer y el proyecto la primera en alcanzar el conteo. Hay 10 líderes distintas por empate al terminar las 40 muestras; solo dos cambian el acierto (índices originales 167 y 384), a favor del proyecto. El script comprueba que las diferencias estén explicadas por esos empates y falla si encuentra diferencias de parada o aciertos no explicados. Este chequeo reproduce el código original; no reemplaza la evaluación final en prueba.
+
 ## Alcance actual
 
 El módulo todavía no registra decisiones por estados sin datos de entrenamiento; ese diagnóstico se incorporará con DP y Q-learning. Tampoco guarda secuencias, trayectorias ni resultados en disco. La coordinación de experimentos y su guardado pueden implementarse en `experimentos.py`; las políticas se definirán en sus respectivos módulos.

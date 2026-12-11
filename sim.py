@@ -102,6 +102,65 @@ def trayectorias(secuencias):
     return salida
 
 
+def evaluar(banco, indices, estados, paradas):
+    """Evalúa una política sobre trayectorias ya calculadas.
+
+    `estados` viene de trayectorias y debe corresponder a las preguntas de
+    `indices`, en el mismo orden. `paradas` es una máscara booleana con forma
+    [preguntas, secuencias, nmax]: True significa que la política quiere parar.
+    El largo de las trayectorias fija el horizonte (16 en el experimento).
+
+    Devuelve N, acuerdo y acierto, cada uno con forma [preguntas, secuencias].
+    Las etiquetas del banco se usan aquí para medir resultados, no para decidir.
+    """
+    paradas = np.asarray(paradas)
+    if estados.ndim != 4 or estados.shape[-1] != len(CAMPOS):
+        raise ValueError("estados debe tener forma [preguntas, secuencias, nmax, campos].")
+    if estados.shape[2] == 0:
+        raise ValueError("Las trayectorias deben contener al menos una muestra.")
+    if paradas.shape != estados.shape[:-1]:
+        raise ValueError("paradas debe tener forma [preguntas, secuencias, nmax].")
+    if paradas.dtype != np.bool_:
+        raise TypeError("paradas debe ser una máscara booleana.")
+
+    respuestas = banco["answers"][indices]
+    correcta = banco["correcta"][indices]
+    referencias = banco["ref"][indices]
+    if len(referencias) != estados.shape[0]:
+        raise ValueError("indices y estados deben contener la misma cantidad de preguntas.")
+
+    lideres = estados[..., CAMPOS.index("lider")]
+
+    # No se permite parar sin líder válida. La operación crea una máscara nueva
+    # para no modificar las decisiones originales de la política.
+    paradas_validas = paradas & (lideres != -1)
+    # Siempre terminamos en el horizonte, incluso si todas fueron inválidas.
+    # Así argmax nunca recibe una secuencia sin ninguna parada.
+    paradas_validas[..., -1] = True
+
+    # En una máscara booleana, argmax devuelve el primer True. Los índices
+    # comienzan en cero: detenerse en el índice 0 cuesta una muestra.
+    primera_parada = np.argmax(paradas_validas, axis=-1)
+    lider_final = np.take_along_axis(
+        lideres, primera_parada[..., None], axis=-1
+    )[..., 0]
+    N = (primera_parada + 1).astype(np.int32)
+    hay_lider = lider_final != -1
+
+    acuerdo = hay_lider & (lider_final == referencias[:, None])
+
+    # Los IDs son locales a cada pregunta. Consultamos el indicador de acierto
+    # guardado en el banco para ese ID, respetando la tolerancia de data.py.
+    # Una líder inválida siempre produce False, aunque el banco contenga -1.
+    acierto = hay_lider & np.any(
+        (lider_final[..., None] == respuestas[:, None, :])
+        & correcta[:, None, :],
+        axis=-1,
+    )
+
+    return {"N": N, "acuerdo": acuerdo, "acierto": acierto}
+
+
 if __name__ == "__main__":
     banco = cargar_banco()
     preguntas, muestras = banco["answers"].shape

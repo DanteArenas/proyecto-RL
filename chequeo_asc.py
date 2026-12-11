@@ -24,6 +24,7 @@ import numpy as np
 from scipy.special import betaincc
 
 from data import a_float, leer_jsonl
+from baselines import politica_asc
 from sim import CAMPOS, cargar_banco, trayectorias, evaluar
 
 
@@ -81,9 +82,9 @@ def main():
     estados = trayectorias(banco["answers"][:, None, :40])
     n1 = estados[..., CAMPOS.index("n1")]
     n2 = estados[..., CAMPOS.index("n2")]
-    # La integral del repo es Pr[Beta(n1+1, n2+1) >= 0.5]. La función
-    # complementaria beta incompleta permite calcular todas las decisiones.
-    paradas = betaincc(n1 + 1, n2 + 1, 0.5) >= args.umbral
+    # Usamos la baseline del proyecto para que el chequeo verifique la misma
+    # implementación que se utilizará en los experimentos.
+    paradas = politica_asc(estados, args.umbral)
     res = evaluar(banco, np.arange(len(indices)), estados, paradas)
     criterio = BetaStoppingCriteria(args.umbral)
 

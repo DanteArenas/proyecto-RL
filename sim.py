@@ -1,5 +1,7 @@
 """Simulador de muestreo: carga del banco de respuestas de data.py."""
 
+from collections import Counter
+
 import numpy as np
 
 
@@ -35,6 +37,69 @@ def generar_secuencias(banco, indices, n_secuencias=100, nmax=16, semilla=0):
     # las respuestas inválidas también deben consumir muestras en la simulación.
     filas = np.arange(preguntas)[:, None, None]
     return respuestas[filas, posiciones]
+
+
+def trajectory(seq):
+    """Devuelve una lista de observaciones, una después de cada muestra.
+
+    `seq` contiene IDs de respuestas de una sola pregunta; -1 indica inválida.
+    Cada observación tiene n, n1, n2, n3, k y lider. No incluye la referencia
+    ni la respuesta correcta, porque esas etiquetas no son entradas del agente.
+    Una secuencia vacía devuelve una lista vacía.
+    """
+    conteo = Counter()
+    lider, n_lider = -1, 0
+    observaciones = []
+
+    # n cuenta todas las muestras recibidas, incluidas las inválidas.
+    for n, respuesta in enumerate(seq, start=1):
+        respuesta = int(respuesta)
+        if respuesta != -1:
+            conteo[respuesta] += 1
+
+            # La líder cambia solo si otra respuesta la supera estrictamente.
+            # Ante empate permanece la que llegó primero a ese conteo, igual
+            # que al calcular la referencia en data.py.
+            if conteo[respuesta] > n_lider:
+                lider, n_lider = respuesta, conteo[respuesta]
+
+        # Ordenamos solo los conteos, sin usar este orden para desempatar IDs.
+        # Completamos con ceros si todavía hay menos de tres respuestas válidas
+        # distintas. Si todas fueron inválidas, la líder sigue siendo -1.
+        mayores = sorted(conteo.values(), reverse=True) + [0, 0, 0]
+
+        # Un diccionario nuevo en cada paso conserva la historia: actualizar
+        # los conteos después no modifica las observaciones ya registradas.
+        observaciones.append({
+            "n": n,
+            "n1": mayores[0],
+            "n2": mayores[1],
+            "n3": mayores[2],
+            "k": len(conteo),
+            "lider": lider,
+        })
+
+    return observaciones
+
+
+CAMPOS = ("n1", "n2", "n3", "k", "n", "lider")
+
+
+def trayectorias(secuencias):
+    """Estados de todas las secuencias: [preguntas, secuencias, nmax, campos].
+
+    El último eje sigue el orden de CAMPOS, por ejemplo [..., 0] es n1.
+    """
+    preguntas, n_sec, nmax = secuencias.shape
+    salida = np.zeros((preguntas, n_sec, nmax, len(CAMPOS)), dtype=np.int32)
+
+    # Calculamos los estados una vez con la misma regla que trajectory.
+    # Después todas las políticas pueden reutilizar este arreglo.
+    for q in range(preguntas):
+        for s in range(n_sec):
+            for t, obs in enumerate(trajectory(secuencias[q, s])):
+                salida[q, s, t] = [obs[c] for c in CAMPOS]
+    return salida
 
 
 if __name__ == "__main__":

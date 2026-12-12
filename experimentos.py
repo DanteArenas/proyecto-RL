@@ -7,18 +7,36 @@ guardar sus resultados con los parámetros necesarios para reproducirlos.
 Durante el desarrollo se usa exclusivamente validación. Este flujo no evalúa
 prueba ni selecciona políticas usando sus resultados.
 
-Este archivo contiene solo el esqueleto; las funciones aún no están implementadas.
+La preparación de validación está implementada; evaluación, guardado y
+coordinación principal todavía están pendientes.
 """
+
+from baselines import NMAX
+from sim import SEMILLAS, generar_secuencias, trayectorias
 
 
 def preparar_validacion(banco, n_secuencias=100):
-    """Preparará índices, secuencias y estados de validación.
+    """Prepara índices, secuencias y estados compartidos de validación.
 
-    Usará banco['idx_val'], SEMILLAS['val'] de sim.py y NMAX de baselines.py.
-    Devolverá (indices, secuencias, estados), conservando el mismo orden de
+    Usa banco['idx_val'], SEMILLAS['val'] de sim.py y NMAX de baselines.py.
+    Devuelve (indices, secuencias, estados), conservando el mismo orden de
     preguntas. Se llama una sola vez para compartir las muestras entre políticas.
     """
-    raise NotImplementedError("Pendiente preparar las secuencias de validación.")
+    # Seleccionamos únicamente validación. Copiar los índices evita que quien
+    # use el resultado modifique accidentalmente la división guardada en banco.
+    indices = banco["idx_val"].copy()
+
+    # Todas las políticas recibirán estas mismas muestras con reemplazo.
+    # El horizonte y la semilla provienen de las constantes del experimento.
+    secuencias = generar_secuencias(
+        banco, indices, n_secuencias=n_secuencias,
+        nmax=NMAX, semilla=SEMILLAS["val"],
+    )
+
+    # Precalculamos los estados una sola vez, en lugar de recorrer las
+    # secuencias de nuevo cada vez que cambia una política o su parámetro.
+    estados = trayectorias(secuencias)
+    return indices, secuencias, estados
 
 
 def evaluar_baselines(banco, indices, estados):

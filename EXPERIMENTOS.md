@@ -124,4 +124,22 @@ El primer eje identifica la misma configuración en `familia`, `parametro` y las
 
 El archivo de resultados es local y queda excluido de Git por `.gitignore`. Se regenera ejecutando el coordinador; para reproducir las secuencias se necesita el mismo banco, los índices, la semilla y los parámetros de muestreo.
 
-El resumen, las fronteras de Pareto, el bootstrap y la interpolación corresponden a `analisis.py`; su `main()` coordinará el análisis de validación, guardará la selección y delegará el dibujo a `plots.py`. Los esqueletos de ambos módulos ya están creados, pero el análisis numérico y las figuras todavía están pendientes. La selección conservará las políticas, los pares de interpolación y sus pesos antes de abrir prueba. Las comparaciones entre archivos verificarán su pareo y el bootstrap mantendrá fija la selección. Las curvas se dibujarán sin bandas; los intervalos irán en la tabla de factores. DP, Q-learning y la evaluación final en prueba aún no forman parte de este coordinador.
+El resumen, las fronteras de Pareto, el bootstrap y la interpolación están implementados en `analisis.py`. Su `main()` analiza validación y guarda las políticas, fronteras, pares de interpolación y pesos antes de abrir prueba:
+
+```bash
+python analisis.py results/baselines_val.npz
+```
+
+La selección se guarda por defecto en `results/baselines_val_seleccion.npz`. El nombre se deriva del archivo de entrada; se puede elegir otra ruta con `--seleccion`. Un archivo de selección existente no se sobrescribe. Los presupuestos sin cobertura se marcan como no disponibles, sin extrapolar. Los costos repetidos utilizan la primera política de ese costo en el orden de la frontera. Los índices y pesos fijados por desacuerdo se reutilizan para la métrica frente a GSM8K.
+
+La selección utiliza un NPZ sin objetos Python. Guarda las identidades de todas las políticas, un vector `frontera_indices` concatenado y `frontera_offsets` para identificar la frontera de cada familia. `indices_interpolacion` y `pesos_interpolacion` tienen forma `[familias, presupuestos, 2]` y usan índices globales del archivo fuente; `cubierto` indica cuáles son válidos. Los casos sin cobertura llevan índices `-1` y pesos `NaN`. Incluye además los resúmenes, las métricas interpoladas, los índices de preguntas, metadatos, la fecha UTC y hashes SHA-256 del archivo fuente y de las secuencias. `cargar_seleccion()` recupera esa información sin recalcular la selección.
+
+Las comparaciones entre archivos utilizan `verificar_pareados()` antes de calcular diferencias. El bootstrap recibe valores por pregunta y una función de estadístico escalar, manteniendo fijos políticas, fronteras y pesos; no remuestrea las secuencias como preguntas independientes. La tabla de factores necesita resultados de DP y Q-learning, que aún no están en este flujo.
+
+Las figuras de `plots.py` siguen pendientes. La opción `--graficar` de `analisis.py` delega en esa interfaz y debe utilizarse cuando esté implementada. Las curvas irán sin bandas; los intervalos se reportarán en la tabla de factores. Este coordinador tampoco evalúa prueba.
+
+Las pruebas del análisis se ejecutan con:
+
+```bash
+python -m unittest discover -s tests -v
+```

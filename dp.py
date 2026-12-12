@@ -1,17 +1,19 @@
 """Modelo agregado y programación dinámica para políticas de parada.
 
-La representación del estado está implementada. La estimación del modelo,
-la recurrencia y la conversión a política todavía son un esqueleto.
+La representación y la estimación del modelo están implementadas.
+La recurrencia y la conversión a política todavía son un esqueleto.
 La DP resolverá exactamente el modelo estimado, no el problema original:
 el estado agregado no tiene garantizada la propiedad de Markov.
 """
 
 from collections.abc import Mapping
+from collections import Counter, defaultdict
 from numbers import Integral
 
 import numpy as np
 
-from sim import CAMPOS
+from baselines import NMAX
+from sim import CAMPOS, SEMILLAS, generar_secuencias, trajectory
 
 
 CAMPOS_BASE = ("n1", "n2", "n")
@@ -54,15 +56,82 @@ def estado_inicial(campos=CAMPOS_BASE):
 
 
 def estimar_modelo(banco, campos=CAMPOS_BASE, n_secuencias=200):
-    """Estimará el modelo solo con preguntas de entrenamiento.
+    """Estima el modelo agregado solo con preguntas de entrenamiento.
 
-    Usará SEMILLAS['train_dp'] y el horizonte del experimento. Contará visitas,
-    coincidencias de la líder con ref y transiciones entre claves de estado,
-    incluyendo n=0 y la primera muestra, que también puede ser inválida.
-    Devolverá la representación, los conteos y las probabilidades estimadas.
-    Cambiar campos permitirá repetir la misma estimación con o sin n3.
+    Usa SEMILLAS['train_dp'] y NMAX. Devuelve campos, visitas C[s],
+    coincidencias K[s], transiciones T[s][siguiente], p_acuerdo K/C y
+    P[s][siguiente] = T/C, además de índices y parámetros del muestreo.
+
+    Incluye n=0 y todas las observaciones hasta el horizonte, sin cortar por
+    ninguna política. P es un diccionario vacío en los estados terminales.
+    En estados sin líder, p_acuerdo es cero; antes del horizonte esa acción
+    de parada no estará permitida. Cambiar campos permite la ablación con n3.
     """
-    raise NotImplementedError("Pendiente estimar el modelo de entrenamiento.")
+    campos = tuple(campos)
+    inicial = estado_inicial(campos)
+    if (not isinstance(n_secuencias, Integral) or isinstance(n_secuencias, bool)
+            or n_secuencias < 1):
+        raise ValueError("n_secuencias debe ser un entero positivo.")
+    indices = np.asarray(banco["idx_train"])
+    respuestas = np.asarray(banco["answers"])
+    referencias = np.asarray(banco["ref"])
+    if respuestas.ndim != 2 or respuestas.shape[1] == 0 or referencias.shape != respuestas.shape[:1]:
+        raise ValueError("El banco debe tener answers [preguntas, muestras] y ref [preguntas].")
+    if (indices.ndim != 1 or indices.size == 0
+            or not np.issubdtype(indices.dtype, np.integer)
+            or len(np.unique(indices)) != len(indices)
+            or ((indices < 0) | (indices >= respuestas.shape[0])).any()):
+        raise ValueError("idx_train debe contener índices válidos, distintos y no estar vacío.")
+    indices = indices.copy()
+    referencias_train = referencias[indices]
+    if (referencias_train < 0).any():
+        raise ValueError("Las preguntas de entrenamiento deben tener una referencia válida.")
+
+    # El número de secuencias por pregunta es uniforme: cada pregunta de
+    # entrenamiento tiene el mismo peso al estimar las tablas agregadas.
+    secuencias = generar_secuencias(
+        banco, indices, n_secuencias=n_secuencias, nmax=NMAX,
+        semilla=SEMILLAS["train_dp"],
+    )
+    episodios = len(indices) * n_secuencias
+    visitas = Counter({inicial: episodios})
+    coincidencias = Counter({inicial: 0})
+    transiciones = defaultdict(Counter)
+
+    for q, referencia in enumerate(referencias_train):
+        for secuencia in secuencias[q]:
+            anterior = inicial
+            for obs in trajectory(secuencia):
+                estado = clave_estado(obs, campos)
+                visitas[estado] += 1
+                # ref se consulta únicamente para estimar la recompensa de
+                # parar; jamás se incorpora a la clave que observará la DP.
+                coincidencias[estado] += int(obs["lider"] != -1 and obs["lider"] == referencia)
+
+                # También cuenta la transición inicial. Si la primera muestra
+                # es inválida, conduce a (0,0,1), no a (1,0,1).
+                transiciones[anterior][estado] += 1
+                anterior = estado
+
+    # Cada visita no terminal tiene exactamente una transición observada.
+    # En el horizonte no existe una transición adicional ni se paga otra muestra.
+    conteos_transicion = {s: dict(transiciones.get(s, {})) for s in visitas}
+    probabilidades = {
+        s: {siguiente: cantidad / visitas[s] for siguiente, cantidad in destinos.items()}
+        for s, destinos in conteos_transicion.items()
+    }
+    return {
+        "campos": campos,
+        "visitas": dict(visitas),
+        "coincidencias": dict(coincidencias),
+        "transiciones": conteos_transicion,
+        "p_acuerdo": {s: coincidencias[s] / cantidad for s, cantidad in visitas.items()},
+        "P": probabilidades,
+        "indices_train": indices,
+        "n_secuencias": int(n_secuencias),
+        "nmax": NMAX,
+        "semilla_muestreo": SEMILLAS["train_dp"],
+    }
 
 
 def resolver_dp(modelo, lambda_):

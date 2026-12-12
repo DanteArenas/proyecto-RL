@@ -1,7 +1,7 @@
 """Modelo agregado y programación dinámica para políticas de parada.
 
-La representación y la estimación del modelo están implementadas.
-La recurrencia y la conversión a política todavía son un esqueleto.
+La representación, la estimación y la recurrencia están implementadas.
+La conversión a política todavía es un esqueleto.
 La DP resolverá exactamente el modelo estimado, no el problema original:
 el estado agregado no tiene garantizada la propiedad de Markov.
 """
@@ -135,17 +135,104 @@ def estimar_modelo(banco, campos=CAMPOS_BASE, n_secuencias=200):
 
 
 def resolver_dp(modelo, lambda_):
-    """Resolverá el modelo por inducción hacia atrás para un costo lambda_.
+    """Resuelve el modelo por inducción hacia atrás para un costo lambda_ >= 0.
 
-    Parar valdrá 2*p_acuerdo-1 y continuar -lambda_+sum(P*V). En el horizonte
+    Parar vale 2*p_acuerdo-1 y continuar -lambda_+sum(P*V). En el horizonte
     solo se para; sin líder, el valor terminal será -1. Antes del horizonte,
-    los estados sin votos válidos deberán continuar. Se cobrará también la
-    primera muestra desde n=0. Ante igualdad de valores se preferirá parar
+    los estados sin votos válidos deben continuar. Se cobra también la
+    primera muestra desde n=0. Ante igualdad de valores se prefiere parar
     cuando esa acción esté permitida.
 
-    Devolverá valores, acciones, representación y valor inicial predicho.
+    Devuelve campos, nmax, lambda, valores, acciones y valor_inicial, además
+    de q_parar y q_continuar para inspeccionar la comparación. Cada tabla usa
+    claves de estado. acciones[s] es True para parar y False para continuar.
+    Una acción no permitida tiene valor -inf. No modifica el modelo recibido.
     """
-    raise NotImplementedError("Pendiente resolver la recurrencia de la DP.")
+    costo = np.asarray(lambda_, dtype=float)
+    if (costo.ndim != 0 or not np.isfinite(costo) or costo < 0
+            or isinstance(lambda_, (bool, np.bool_))):
+        raise ValueError("lambda_ debe ser un escalar finito no negativo.")
+    costo = float(costo)
+    campos = tuple(modelo["campos"])
+    inicial = estado_inicial(campos)
+    nmax = modelo["nmax"]
+    if not isinstance(nmax, Integral) or isinstance(nmax, bool) or nmax < 1:
+        raise ValueError("El horizonte del modelo debe ser un entero positivo.")
+
+    # 1. Comprobamos las tablas antes de planificar. No inventamos transiciones
+    # ni valores para sucesores ausentes: el estimador debe haberlos registrado.
+    estados = set(modelo["visitas"])
+    if inicial not in estados:
+        raise ValueError("El modelo debe incluir el estado inicial n=0.")
+    if set(modelo["p_acuerdo"]) != estados or set(modelo["P"]) != estados:
+        raise ValueError("visitas, p_acuerdo y P deben describir los mismos estados.")
+    for s in estados:
+        if not isinstance(s, tuple) or len(s) != len(campos):
+            raise ValueError("Las claves del modelo no corresponden a su representación.")
+        clave_estado(dict(zip(campos, s)), campos)
+        if s[-1] > nmax or modelo["visitas"][s] <= 0:
+            raise ValueError("Los estados deben estar dentro del horizonte y tener visitas.")
+        p = modelo["p_acuerdo"][s]
+        if not np.isfinite(p) or not 0 <= p <= 1:
+            raise ValueError("p_acuerdo debe contener probabilidades entre 0 y 1.")
+        destinos = modelo["P"][s]
+        if s[-1] == nmax:
+            if destinos:
+                raise ValueError("Los estados terminales no deben tener sucesores.")
+        else:
+            if not destinos:
+                raise ValueError("Cada estado no terminal debe tener sucesores.")
+            probabilidades = np.asarray(list(destinos.values()), dtype=float)
+            if (not np.isfinite(probabilidades).all() or (probabilidades < 0).any()
+                    or not np.isclose(probabilidades.sum(), 1, rtol=1e-12, atol=1e-12)):
+                raise ValueError("Las probabilidades de transición deben sumar uno.")
+            if any(t not in estados or t[-1] != s[-1] + 1 for t in destinos):
+                raise ValueError("Cada sucesor debe existir y aumentar n exactamente en uno.")
+
+    valores, acciones = {}, {}
+    q_parar, q_continuar = {}, {}
+
+    # 2. Procesamos primero nmax, después nmax-1, ..., hasta n=0. Al llegar a
+    # un estado ya conocemos el valor de todos sus sucesores, pues n aumenta.
+    for s in sorted(estados, key=lambda s: (s[-1], s), reverse=True):
+        hay_lider = s[0] > 0  # n1 es el primer campo en ambas representaciones.
+        recompensa_parar = 2.0 * modelo["p_acuerdo"][s] - 1.0 if hay_lider else -1.0
+
+        # 3. En el horizonte solo se responde: no hay otra muestra que pagar.
+        # Si todas fueron inválidas, responder vale -1 aunque no exista líder.
+        if s[-1] == nmax:
+            q_parar[s], q_continuar[s] = recompensa_parar, -np.inf
+            valores[s], acciones[s] = recompensa_parar, True
+            continue
+
+        # 4. Continuar paga UNA muestra y luego recibe el valor del sucesor.
+        # La misma fórmula en n=0 cobra la primera muestra, incluida si resulta
+        # inválida. Los costos de muestras anteriores no se vuelven a cobrar.
+        q_continuar[s] = -costo + sum(
+            probabilidad * valores[siguiente]
+            for siguiente, probabilidad in modelo["P"][s].items()
+        )
+
+        # 5. Sin votos válidos no se permite parar antes del horizonte.
+        # -inf hace explícita esa restricción en la comparación de acciones.
+        q_parar[s] = recompensa_parar if hay_lider else -np.inf
+
+        # 6. Elegimos la acción de mayor valor. >= conserva el criterio fijado:
+        # ante igualdad numérica se prefiere parar, si esa acción es admisible.
+        parar = q_parar[s] >= q_continuar[s]
+        acciones[s] = bool(parar)
+        valores[s] = q_parar[s] if parar else q_continuar[s]
+
+    return {
+        "campos": campos,
+        "nmax": int(nmax),
+        "lambda": costo,
+        "valores": valores,
+        "acciones": acciones,
+        "q_parar": q_parar,
+        "q_continuar": q_continuar,
+        "valor_inicial": valores[inicial],
+    }
 
 
 def politica_dp(estados, solucion):

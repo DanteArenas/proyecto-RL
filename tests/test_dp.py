@@ -2,10 +2,11 @@
 
 import unittest
 from unittest.mock import patch
+from copy import deepcopy
 
 import numpy as np
 
-from dp import CAMPOS_BASE, CAMPOS_N3, clave_estado, estado_inicial, estimar_modelo
+from dp import CAMPOS_BASE, CAMPOS_N3, clave_estado, estado_inicial, estimar_modelo, resolver_dp
 from sim import CAMPOS, SEMILLAS, trajectory
 
 
@@ -112,6 +113,89 @@ class ModeloTests(unittest.TestCase):
                 estimar_modelo({**banco, "idx_train": indices})
         with self.assertRaises(ValueError):
             estimar_modelo({**banco, "ref": np.array([-1])})
+
+
+class ResolverTests(unittest.TestCase):
+    def modelo_simple(self):
+        return {
+            "campos": CAMPOS_BASE, "nmax": 2,
+            "visitas": {(0, 0, 0): 4, (1, 0, 1): 4, (2, 0, 2): 4},
+            "p_acuerdo": {(0, 0, 0): 0., (1, 0, 1): .5, (2, 0, 2): .75},
+            "P": {(0, 0, 0): {(1, 0, 1): 1.}, (1, 0, 1): {(2, 0, 2): 1.}, (2, 0, 2): {}},
+        }
+
+    def test_compara_acciones_y_cobra_primera_muestra(self):
+        modelo = self.modelo_simple()
+        original = deepcopy(modelo)
+        barata = resolver_dp(modelo, .1)
+        self.assertFalse(barata["acciones"][(1, 0, 1)])
+        self.assertAlmostEqual(barata["q_parar"][(1, 0, 1)], 0)
+        self.assertAlmostEqual(barata["q_continuar"][(1, 0, 1)], .4)
+        self.assertAlmostEqual(barata["valor_inicial"], .3)  # .5 - 2*.1
+        cara = resolver_dp(modelo, .6)
+        self.assertTrue(cara["acciones"][(1, 0, 1)])
+        self.assertAlmostEqual(cara["valor_inicial"], -.6)  # 0 - una muestra
+        self.assertEqual(modelo, original)
+
+    def test_empate_prefiere_parar_y_lambda_cero_es_valido(self):
+        solucion = resolver_dp(self.modelo_simple(), .5)
+        self.assertEqual(solucion["q_parar"][(1, 0, 1)], solucion["q_continuar"][(1, 0, 1)])
+        self.assertTrue(solucion["acciones"][(1, 0, 1)])
+        self.assertFalse(solucion["acciones"][(0, 0, 0)])
+        self.assertEqual(solucion["q_parar"][(0, 0, 0)], -np.inf)
+        self.assertAlmostEqual(resolver_dp(self.modelo_simple(), 0)["valor_inicial"], .5)
+
+    def test_sin_lider_continua_y_en_horizonte_falla(self):
+        modelo = {
+            "campos": CAMPOS_BASE, "nmax": 2,
+            "visitas": {s: 1 for s in [(0, 0, 0), (1, 0, 1), (0, 0, 1), (2, 0, 2), (0, 0, 2)]},
+            "p_acuerdo": {(0, 0, 0): 0., (1, 0, 1): 1., (0, 0, 1): 0.,
+                          (2, 0, 2): 1., (0, 0, 2): 0.},
+            "P": {(0, 0, 0): {(1, 0, 1): .5, (0, 0, 1): .5},
+                  (1, 0, 1): {(2, 0, 2): 1.}, (0, 0, 1): {(0, 0, 2): 1.},
+                  (2, 0, 2): {}, (0, 0, 2): {}},
+        }
+        solucion = resolver_dp(modelo, .2)
+        self.assertFalse(solucion["acciones"][(0, 0, 1)])
+        self.assertEqual(solucion["valores"][(0, 0, 2)], -1)
+        self.assertTrue(solucion["acciones"][(0, 0, 2)])
+        self.assertEqual(solucion["q_continuar"][(0, 0, 2)], -np.inf)
+        self.assertAlmostEqual(solucion["valor_inicial"], -.3)  # recompensa media 0; E[N]=1.5
+
+    def test_representacion_n3_resuelve_la_misma_recurrencia(self):
+        modelo = self.modelo_simple()
+        ampliar = lambda s: (s[0], s[1], 0, s[-1])
+        ampliado = {
+            "campos": CAMPOS_N3, "nmax": 2,
+            "visitas": {ampliar(s): c for s, c in modelo["visitas"].items()},
+            "p_acuerdo": {ampliar(s): p for s, p in modelo["p_acuerdo"].items()},
+            "P": {ampliar(s): {ampliar(t): p for t, p in d.items()} for s, d in modelo["P"].items()},
+        }
+        base, n3 = resolver_dp(modelo, .1), resolver_dp(ampliado, .1)
+        self.assertAlmostEqual(base["valor_inicial"], n3["valor_inicial"])
+        for s in base["acciones"]:
+            self.assertEqual(base["acciones"][s], n3["acciones"][ampliar(s)])
+
+    def test_rechaza_costos_y_modelos_incoherentes(self):
+        for costo in (-1, np.nan, np.inf, [1, 2], True):
+            with self.subTest(costo=costo), self.assertRaises(ValueError):
+                resolver_dp(self.modelo_simple(), costo)
+        for cambio in ("sin_inicial", "sin_sucesores", "salto_temporal", "no_normalizado", "prob_invalida", "terminal_con_sucesor"):
+            modelo = self.modelo_simple()
+            if cambio == "sin_inicial":
+                modelo["visitas"].pop((0, 0, 0))
+            elif cambio == "sin_sucesores":
+                modelo["P"][(1, 0, 1)] = {}
+            elif cambio == "salto_temporal":
+                modelo["P"][(0, 0, 0)] = {(2, 0, 2): 1.}
+            elif cambio == "no_normalizado":
+                modelo["P"][(0, 0, 0)] = {(1, 0, 1): .8}
+            elif cambio == "prob_invalida":
+                modelo["p_acuerdo"][(1, 0, 1)] = 1.1
+            else:
+                modelo["P"][(2, 0, 2)] = {(2, 0, 2): 1.}
+            with self.subTest(cambio=cambio), self.assertRaises(ValueError):
+                resolver_dp(modelo, .1)
 
 
 if __name__ == "__main__":

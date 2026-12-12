@@ -64,15 +64,28 @@ abs(respuesta - target) < 0.001
 
 La conversión no extrae respuestas desde razonamientos ni elimina separadores de miles: espera valores o textos que `float()` pueda interpretar. El programa se detiene si un `target` no puede convertirse a un número finito.
 
-Se revisaron las 4.989 muestras inválidas entre las 84.224 muestras de las 1.316 preguntas conservadas:
+Se revisaron las muestras inválidas tanto en el JSONL original como en el banco después de excluir las dos preguntas sin respuestas válidas:
 
-| Contenido inválido | Cantidad |
-|---|---:|
-| Cadenas vacías (`""`) | 4.776 |
-| Listas, por ejemplo `[86, 42]` | 183 |
-| Otros textos | 30 |
+| Conjunto | Preguntas | Muestras totales | Inválidas | Porcentaje de muestras inválidas |
+|---|---:|---:|---:|---:|
+| JSONL original | 1.318 | 84.352 | 5.117 | 6,07 % |
+| Banco conservado | 1.316 | 84.224 | 4.989 | 5,92 % |
 
-Solo cuatro muestras se vuelven numéricas al eliminar símbolos monetarios: `"$62.0"`, `"$-160"`, `"$120"` y `"$14.0"`. No se encontraron números con separadores de miles entre las inválidas. Las cuatro muestras equivalen aproximadamente al 0,00475 % del banco. Se mantiene la conversión definida para conservar la comparación con ASC; esta inspección no modifica respuestas ni utiliza aciertos para elegir reglas de limpieza. Las cadenas vacías explican aproximadamente el 95,73 % de las inválidas. La inspección caracteriza el campo `answers`; no determina por sí sola por qué falló la generación o extracción original.
+La siguiente tabla desglosa las inválidas. Los porcentajes de cada columna se calculan sobre el total de inválidas de ese conjunto, no sobre todas las muestras:
+
+| Contenido inválido | Original: cantidad (% de inválidas) | Banco conservado: cantidad (% de inválidas) |
+|---|---:|---:|
+| Cadenas vacías (`""`) | 4.904 (95,84 %) | 4.776 (95,73 %) |
+| Listas, por ejemplo `[86, 42]` | 183 (3,58 %) | 183 (3,67 %) |
+| Otros textos | 30 (0,59 %) | 30 (0,60 %) |
+
+Por tanto, la descripción aproximada es «96 % cadenas vacías y 4 % otras salidas no numéricas»; ese 4 % no está compuesto exclusivamente por listas. Entre los otros textos hay respuestas con unidades, símbolos monetarios, horas y mensajes como `"TODO"`.
+
+Las cadenas vacías indican ausencia de una respuesta final utilizable. Son compatibles con fallos de ejecución o extracción, pero el JSONL no contiene un diagnóstico de error por muestra que permita atribuir todas a un fallo del programa generado. No se ejecutaron las generaciones originales para establecer su causa.
+
+En GSM8K, `scripts/eval_outputs.py` de ASC intenta convertir cada respuesta mediante `float()` y descarta las que producen una excepción. Tanto las cadenas vacías como las listas y los otros textos encontrados fallan esa conversión. Nuestro banco los representa como `-1`: consumen una muestra, pero no votan, igual que al evaluar esos outputs con ASC.
+
+Solo cuatro muestras se vuelven numéricas al eliminar símbolos monetarios: `"$62.0"`, `"$-160"`, `"$120"` y `"$14.0"`. No se encontraron números con separadores de miles entre las inválidas. Las cuatro muestras equivalen aproximadamente al 0,00475 % del banco. Se mantiene la conversión definida para conservar la comparación con ASC; esta inspección no modifica respuestas ni utiliza aciertos para elegir reglas de limpieza.
 
 ### 3. Identificadores por pregunta
 

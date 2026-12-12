@@ -7,9 +7,13 @@ guardar sus resultados con los parámetros necesarios para reproducirlos.
 Durante el desarrollo se usa exclusivamente validación. Este flujo no evalúa
 prueba ni selecciona políticas usando sus resultados.
 
-La preparación y evaluación de validación están implementadas; guardado y
-coordinación principal todavía están pendientes.
+La preparación, evaluación y guardado de validación están implementados;
+la coordinación principal todavía está pendiente.
 """
+
+from pathlib import Path
+
+import numpy as np
 
 from baselines import (
     NMAX, PRESUPUESTOS_SC, MARGENES, UMBRALES_ASC,
@@ -82,16 +86,62 @@ def evaluar_baselines(banco, indices, estados):
 
 def guardar_resultados(banco, indices, secuencias, resultados,
                        ruta="results/baselines_val.npz"):
-    """Guardará resultados y configuración para analizarlos sin repetir el muestreo.
+    """Guarda los resultados de validar las baselines y devuelve la ruta del NPZ.
 
-    Incluirá familia y parámetro de cada política, sus arreglos N, acuerdo y
-    acierto, los índices de preguntas y las secuencias compartidas. Guardará
-    también modelo, dataset, semillas de generación, división y muestreo,
-    horizonte y cantidad de secuencias para identificar el experimento.
+    Recibe las secuencias de preparar_validacion y los registros devueltos por
+    evaluar_baselines. N, acuerdo y acierto se guardan con forma
+    [configuraciones, preguntas, secuencias], en el orden de familia y parametro.
 
-    El formato utilizará arreglos de NumPy sin objetos ni necesidad de pickle.
+    Los parámetros comparten un vector float64: para SC y margen representan
+    enteros; para ASC son umbrales de confianza. El archivo incluye índices,
+    secuencias y metadatos, y se carga con np.load(..., allow_pickle=False).
+    Si la ruta ya existe, se reemplaza su contenido.
     """
-    raise NotImplementedError("Pendiente guardar resultados y metadatos.")
+    if not resultados:
+        raise ValueError("No hay resultados para guardar.")
+    if not np.array_equal(indices, banco["idx_val"]):
+        raise ValueError("Los índices deben corresponder a la validación del banco.")
+    if secuencias.ndim != 3 or secuencias.shape[0] != len(indices):
+        raise ValueError("secuencias debe tener forma [preguntas, secuencias, nmax].")
+    if secuencias.shape[1] == 0 or secuencias.shape[2] != NMAX:
+        raise ValueError(f"Se requiere al menos una secuencia y horizonte {NMAX}.")
+
+    # El primer eje conserva todas las configuraciones, incluidas las dominadas
+    # y las equivalentes. No promediamos: el bootstrap necesitará cada pregunta.
+    metricas = {}
+    for campo in ("N", "acuerdo", "acierto"):
+        arreglos = [r[campo] for r in resultados]
+        if any(a.shape != secuencias.shape[:2] for a in arreglos):
+            raise ValueError(f"Cada arreglo {campo} debe tener forma [preguntas, secuencias].")
+        metricas[campo] = np.stack(arreglos)
+
+    salida = Path(ruta)
+    if salida.suffix != ".npz":
+        raise ValueError("La ruta de salida debe terminar en .npz.")
+    salida.parent.mkdir(parents=True, exist_ok=True)
+
+    # Usamos vectores numéricos y de texto, en lugar de guardar la lista de
+    # diccionarios como objetos Python. Así no hace falta habilitar pickle.
+    np.savez_compressed(
+        salida,
+        familia=np.array([r["familia"] for r in resultados], dtype=str),
+        parametro=np.array([r["parametro"] for r in resultados], dtype=np.float64),
+        **metricas,
+        indices=indices,
+        idx_original=banco["idx_original"][indices],
+        secuencias=secuencias,
+        conjunto="val",
+        modelo=banco["modelo"],
+        dataset=banco["dataset"],
+        semillas=banco["semillas"],
+        semilla_division=banco["semilla_division"],
+        semilla_muestreo=SEMILLAS["val"],
+        nmax=secuencias.shape[2],
+        n_secuencias=secuencias.shape[1],
+        muestras_banco=banco["answers"].shape[1],
+        con_reemplazo=True,
+    )
+    return salida
 
 
 def main():

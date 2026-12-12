@@ -6,8 +6,8 @@ from copy import deepcopy
 
 import numpy as np
 
-from dp import CAMPOS_BASE, CAMPOS_N3, clave_estado, estado_inicial, estimar_modelo, resolver_dp
-from sim import CAMPOS, SEMILLAS, trajectory
+from dp import CAMPOS_BASE, CAMPOS_N3, clave_estado, estado_inicial, estimar_modelo, resolver_dp, politica_dp
+from sim import CAMPOS, SEMILLAS, trajectory, trayectorias, evaluar
 
 
 class EstadoTests(unittest.TestCase):
@@ -196,6 +196,78 @@ class ResolverTests(unittest.TestCase):
                 modelo["P"][(2, 0, 2)] = {(2, 0, 2): 1.}
             with self.subTest(cambio=cambio), self.assertRaises(ValueError):
                 resolver_dp(modelo, .1)
+
+
+class PoliticaTests(unittest.TestCase):
+    def test_respeta_tabla_y_fuerza_horizonte(self):
+        estados = trayectorias(np.array([[[0, 1, 1, 0]]]))
+        original = estados.copy()
+        acciones = {(1, 0, 1): False, (1, 1, 2): True, (2, 1, 3): False, (2, 2, 4): False}
+        solucion = {"campos": CAMPOS_BASE, "nmax": 4, "acciones": acciones.copy()}
+        paradas, sin_datos = politica_dp(estados, solucion)
+        np.testing.assert_array_equal(paradas, [[[False, True, False, True]]])
+        self.assertFalse(sin_datos.any())
+        self.assertEqual(paradas.dtype, np.bool_)
+        self.assertEqual(solucion["acciones"], acciones)
+        np.testing.assert_array_equal(estados, original)
+
+    def test_respaldo_no_cuenta_invalidas_horizonte_ni_decisiones_futuras(self):
+        secuencias = np.array([[[-1, -1, -1, -1], [0, 1, 1, 0], [-1, 0, 0, 0]]])
+        estados = trayectorias(secuencias)
+        solucion = {"campos": CAMPOS_BASE, "nmax": 4, "acciones": {(1, 0, 1): True}}
+        paradas, sin_datos = politica_dp(estados, solucion)
+        np.testing.assert_array_equal(paradas[0, 0], [False, False, False, True])
+        self.assertFalse(sin_datos[0, 0].any())
+        self.assertFalse(sin_datos[..., -1].any())
+        banco = {"answers": np.array([[0, 1, -1]]), "correcta": np.array([[True, False, False]]),
+                 "ref": np.array([0])}
+        resultado = evaluar(banco, [0], estados, paradas)
+        np.testing.assert_array_equal(resultado["N"], [[4, 1, 2]])
+        # La segunda secuencia tiene respaldos después de parar: NO se cuentan.
+        self.assertTrue(sin_datos[0, 1, 1])
+        respaldo_real = np.take_along_axis(sin_datos, (resultado["N"] - 1)[..., None], axis=-1)[..., 0]
+        np.testing.assert_array_equal(respaldo_real, [[False, False, True]])
+
+    def test_representation_n3_y_base_no_usa_campos_extra(self):
+        secuencias = np.array([[[0, 0, 1, 1, 2, 2, 0], [0, 0, 1, 1, 2, 3, 0]]])
+        estados = trayectorias(secuencias)
+        base = {"campos": CAMPOS_BASE, "nmax": 7, "acciones": {(2, 2, 6): False}}
+        n3 = {"campos": CAMPOS_N3, "nmax": 7,
+              "acciones": {(2, 2, 2, 6): False, (2, 2, 1, 6): True}}
+        p_base, _ = politica_dp(estados, base)
+        p_n3, _ = politica_dp(estados, n3)
+        np.testing.assert_array_equal(p_base[0, :, 5], [False, False])
+        np.testing.assert_array_equal(p_n3[0, :, 5], [False, True])
+        # Cambiar los IDs de líder no afecta las decisiones de ninguna política.
+        renombrados = estados.copy()
+        renombrados[..., CAMPOS.index("lider")] += 10
+        np.testing.assert_array_equal(politica_dp(renombrados, base)[0], p_base)
+
+    def test_solucion_estimada_se_integra_con_evaluador(self):
+        banco = {"answers": np.array([[0]]), "ref": np.array([0]),
+                 "correcta": np.array([[True]]), "idx_train": np.array([0])}
+        modelo = estimar_modelo(banco, n_secuencias=2)
+        solucion = resolver_dp(modelo, .1)
+        estados = trayectorias(np.zeros((1, 2, 16), dtype=np.int32))
+        paradas, sin_datos = politica_dp(estados, solucion)
+        resultado = evaluar(banco, [0], estados, paradas)
+        self.assertTrue((resultado["N"] == 1).all())
+        self.assertTrue(resultado["acuerdo"].all())
+        self.assertFalse(sin_datos.any())
+        self.assertAlmostEqual(solucion["valor_inicial"], .9)
+
+    def test_rechaza_horizonte_orden_y_tipo_incorrectos(self):
+        estados = trayectorias(np.zeros((1, 1, 4), dtype=np.int32))
+        solucion = {"campos": CAMPOS_BASE, "nmax": 4, "acciones": {}}
+        for invalido in (estados[:, :, :3], estados.astype(float)):
+            with self.assertRaises(ValueError):
+                politica_dp(invalido, solucion)
+        desordenados = estados.copy()
+        desordenados[..., CAMPOS.index("n")] = 1
+        with self.assertRaises(ValueError):
+            politica_dp(desordenados, solucion)
+        with self.assertRaises(ValueError):
+            politica_dp(estados, {**solucion, "acciones": {(1, 0, 1): "parar"}})
 
 
 if __name__ == "__main__":

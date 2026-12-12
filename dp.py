@@ -1,7 +1,7 @@
 """Modelo agregado y programación dinámica para políticas de parada.
 
-La representación, la estimación y la recurrencia están implementadas.
-La conversión a política todavía es un esqueleto.
+Implementa la representación, la estimación, la recurrencia y la conversión
+de las acciones a máscaras compatibles con el evaluador común.
 La DP resolverá exactamente el modelo estimado, no el problema original:
 el estado agregado no tiene garantizada la propiedad de Markov.
 """
@@ -236,14 +236,66 @@ def resolver_dp(modelo, lambda_):
 
 
 def politica_dp(estados, solucion):
-    """Convertirá las acciones de la DP a máscaras [preguntas, secuencias, nmax].
+    """Convierte la solución a (paradas, sin_datos), dos máscaras booleanas.
 
-    Devolverá (paradas, sin_datos). Un estado desconocido solicitará parar por
-    defecto si tiene líder y no está ya forzado por el horizonte. Sin líder,
-    deberá continuar hasta el límite. sin_datos marcará el uso de esa regla
-    de respaldo; para reportar cobertura se contarán solo decisiones alcanzadas
-    antes o en la parada, nunca estados posteriores.
+    Ambas tienen forma [preguntas, secuencias, nmax]. Usa la representación
+    guardada en solucion, sin consultar etiquetas ni la identidad de la líder.
+    Un estado desconocido solicita parar por defecto si tiene votos válidos
+    y no está ya forzado por el horizonte. Sin votos continúa hasta el límite.
 
-    Usará la representación guardada en solucion para interpretar las claves.
+    sin_datos marca solicitudes de parada por respaldo, no paradas obligatorias.
+    Como se calcula la trayectoria completa, puede marcar posiciones posteriores
+    al fin de la ejecución. Para medir cobertura se toma su valor en N-1, donde
+    N proviene de evaluar(..., paradas); no se promedia toda la máscara.
     """
-    raise NotImplementedError("Pendiente construir la política de la DP.")
+    estados = np.asarray(estados)
+    campos = tuple(solucion["campos"])
+    estado_inicial(campos)  # Valida la representación sin consultar etiquetas.
+    nmax = solucion["nmax"]
+    if not isinstance(nmax, Integral) or isinstance(nmax, bool) or nmax < 1:
+        raise ValueError("La solución debe tener un horizonte entero positivo.")
+    if (estados.ndim != 4 or estados.shape[-1] != len(CAMPOS)
+            or estados.shape[2] != nmax or any(d == 0 for d in estados.shape[:2])):
+        raise ValueError("estados debe tener forma [preguntas, secuencias, nmax, campos] de la solución.")
+    if not np.issubdtype(estados.dtype, np.integer):
+        raise ValueError("Los campos de las trayectorias deben ser enteros.")
+    n = estados[..., CAMPOS.index("n")]
+    if not (n == np.arange(1, nmax + 1)).all():
+        raise ValueError("Las observaciones deben recorrer n=1 hasta nmax, en orden.")
+
+    # 1. Extraemos SOLO los campos que usó el modelo. Una política base no
+    # puede decidir usando n3 o k aunque el simulador tenga esa información.
+    posiciones = [CAMPOS.index(c) for c in campos]
+    claves = estados[..., posiciones].reshape(-1, len(campos))
+
+    # 2. Consultamos la tabla una vez por estado distinto, no por cada muestra
+    # de cada secuencia. inversa permite reconstruir el arreglo completo.
+    unicos, inversa = np.unique(claves, axis=0, return_inverse=True)
+    parar_unico = np.empty(len(unicos), dtype=bool)
+    respaldo_unico = np.zeros(len(unicos), dtype=bool)
+    acciones = solucion["acciones"]
+    for i, valores in enumerate(unicos):
+        clave = clave_estado(dict(zip(campos, valores)), campos)
+
+        # 3. Las restricciones del problema tienen prioridad sobre la tabla
+        # y sobre el respaldo: horizonte -> parar; sin votos -> continuar.
+        if clave[-1] == nmax:
+            parar_unico[i] = True
+        elif clave[0] == 0:
+            parar_unico[i] = False
+        elif clave in acciones:
+            accion = acciones[clave]
+            if not isinstance(accion, (bool, np.bool_)):
+                raise ValueError("Las acciones deben ser booleanas: True=parar, False=continuar.")
+            parar_unico[i] = accion
+        else:
+            # 4. Un estado sin datos no recibe una decisión inventada a partir
+            # de etiquetas: aplica el respaldo fijado y queda identificado.
+            parar_unico[i] = True
+            respaldo_unico[i] = True
+
+    # 5. Devolvemos las decisiones en el orden original de las trayectorias.
+    # El evaluador elegirá la primera parada y medirá acuerdo y acierto.
+    forma = estados.shape[:-1]
+    return (parar_unico[inversa].reshape(forma),
+            respaldo_unico[inversa].reshape(forma))

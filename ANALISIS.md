@@ -81,7 +81,7 @@ python analisis.py results/baselines_val.npz --seleccion results/seleccion_val_r
 
 Las rutas son relativas al directorio de ejecución. `main()` rechaza resultados cuyo `conjunto` sea distinto de `val`. El bootstrap no se ejecuta automáticamente: la tabla de factores necesita resultados de DP y Q-learning que todavía no están en este flujo.
 
-**Las figuras de `plots.py` siguen pendientes.** Por ahora se ejecuta el análisis sin `--graficar`; activar esa opción llama a una función que todavía lanza `NotImplementedError`.
+Las figuras de `plots.py` están implementadas. `--graficar` las genera después de guardar una selección nueva. Para dibujar una selección ya existente, sin recalcularla ni sobrescribirla, se ejecuta `python plots.py results/baselines_val.npz`. El detalle está en [PLOTS.md](PLOTS.md).
 
 ## Selección guardada
 
@@ -163,4 +163,4 @@ Las 16 pruebas de [tests/test_analisis.py](tests/test_analisis.py) cubren resúm
 python -m unittest discover -s tests -v
 ```
 
-El análisis numérico de las baselines está disponible. Las funciones se podrán reutilizar con resultados de otros métodos que respeten el formato, pero todavía faltan DP, Q-learning, la tabla de factores y la evaluación final en prueba. Las curvas y demás visualizaciones se implementarán en `plots.py`, sin bandas y sin decisiones de selección dentro del dibujo.
+El análisis numérico de las baselines y sus dos curvas están disponibles. Las funciones se podrán reutilizar con resultados de otros métodos que respeten el formato, pero todavía faltan DP, Q-learning, la tabla de factores y la evaluación final en prueba. Las curvas de `plots.py` no incluyen bandas ni toman decisiones de selección; los mapas de parada y otras visualizaciones se añadirán después.

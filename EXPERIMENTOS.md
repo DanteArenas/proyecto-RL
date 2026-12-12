@@ -136,7 +136,7 @@ La selección utiliza un NPZ sin objetos Python. Guarda las identidades de todas
 
 Las comparaciones entre archivos utilizan `verificar_pareados()` antes de calcular diferencias. El bootstrap recibe valores por pregunta y una función de estadístico escalar, manteniendo fijos políticas, fronteras y pesos; no remuestrea las secuencias como preguntas independientes. La tabla de factores necesita resultados de DP y Q-learning, que aún no están en este flujo.
 
-Las figuras de `plots.py` siguen pendientes. La opción `--graficar` de `analisis.py` delega en esa interfaz y debe utilizarse cuando esté implementada. Las curvas irán sin bandas; los intervalos se reportarán en la tabla de factores. Este coordinador tampoco evalúa prueba.
+Las dos curvas de `plots.py` están implementadas. Para redibujar la selección guardada se ejecuta `python plots.py results/baselines_val.npz`; no se vuelve a seleccionar ninguna política. La opción `--graficar` de `analisis.py` también permite dibujar después de crear una selección nueva. Las curvas no llevan bandas; los intervalos se reportarán en la tabla de factores. El uso está documentado en [PLOTS.md](PLOTS.md). Este coordinador tampoco evalúa prueba.
 
 Las pruebas del análisis se ejecutan con:
 

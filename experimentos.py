@@ -1,16 +1,16 @@
 """Coordinación de los experimentos de políticas de parada.
 
-Flujo previsto: cargar bank.npz, preparar una sola colección de secuencias y
+Flujo: cargar bank.npz, preparar una sola colección de secuencias y
 trayectorias de validación, evaluar las 103 configuraciones de baselines y
 guardar sus resultados con los parámetros necesarios para reproducirlos.
 
 Durante el desarrollo se usa exclusivamente validación. Este flujo no evalúa
 prueba ni selecciona políticas usando sus resultados.
 
-La preparación, evaluación y guardado de validación están implementados;
-la coordinación principal todavía está pendiente.
+Uso desde proyecto-RL, con el entorno activado: python experimentos.py
 """
 
+import argparse
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +19,7 @@ from baselines import (
     NMAX, PRESUPUESTOS_SC, MARGENES, UMBRALES_ASC,
     politica_sc, politica_margen, politica_asc,
 )
-from sim import SEMILLAS, generar_secuencias, trayectorias, evaluar
+from sim import SEMILLAS, cargar_banco, generar_secuencias, trayectorias, evaluar
 
 
 def preparar_validacion(banco, n_secuencias=100):
@@ -145,9 +145,34 @@ def guardar_resultados(banco, indices, secuencias, resultados,
 
 
 def main():
-    """Coordinará carga, preparación, evaluación y guardado, en ese orden."""
-    # Aquí se conectarán las funciones anteriores cuando estén implementadas.
-    raise NotImplementedError("El coordinador de experimentos todavía es un esqueleto.")
+    """Coordina carga, preparación, evaluación y guardado de validación."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--banco", type=Path, default=Path("bank.npz"),
+                        help="banco preparado por data.py")
+    parser.add_argument("--salida", type=Path, default=Path("results/baselines_val.npz"),
+                        help="NPZ de resultados; se reemplaza si ya existe")
+    parser.add_argument("--n-secuencias", type=int, default=100,
+                        help="secuencias por pregunta (100 en el experimento)")
+    args = parser.parse_args()
+    if args.n_secuencias <= 0:
+        parser.error("--n-secuencias debe ser positivo.")
+    if args.salida.suffix != ".npz":
+        parser.error("--salida debe terminar en .npz.")
+
+    print(f"Cargando banco: {args.banco}", flush=True)
+    banco = cargar_banco(args.banco)
+
+    # Preparamos únicamente validación. Las funciones siguientes reutilizan
+    # sus índices y trayectorias; este flujo no accede a los índices de prueba.
+    print(f"Preparando validación con semilla {SEMILLAS['val']}...", flush=True)
+    indices, secuencias, estados = preparar_validacion(banco, args.n_secuencias)
+    print(f"{len(indices)} preguntas × {args.n_secuencias} secuencias × {NMAX} muestras",
+          flush=True)
+
+    print("Evaluando las grillas de SC, margen y ASC...", flush=True)
+    resultados = evaluar_baselines(banco, indices, estados)
+    salida = guardar_resultados(banco, indices, secuencias, resultados, args.salida)
+    print(f"Guardadas {len(resultados)} configuraciones en {salida}")
 
 
 if __name__ == "__main__":

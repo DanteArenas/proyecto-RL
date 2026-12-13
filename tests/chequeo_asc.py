@@ -1,6 +1,6 @@
 """Compara el simulador con el evaluador original de AdaptiveConsistency.
 
-Uso desde proyecto-RL, con el entorno activado: python chequeo_asc.py
+Uso desde proyecto-RL, con el entorno activado: python tests/chequeo_asc.py
 Usa las primeras 40 respuestas en su orden, sin remuestreo.
 
 Resultado esperado con code-davinci-002/gsm/seed1 y umbral 0.95:
@@ -23,13 +23,18 @@ from collections import Counter
 import numpy as np
 from scipy.special import betaincc
 
+# Al ejecutar el script dentro de tests/, Python necesita la raíz del proyecto
+# para importar los módulos locales. Las rutas por defecto también parten de ahí.
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ))
+
 from data import a_float, leer_jsonl
 from baselines import politica_asc
 from sim import CAMPOS, cargar_banco, trayectorias, evaluar
 
 
 def main():
-    raiz = Path(__file__).resolve().parent
+    raiz = RAIZ
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--banco", type=Path, default=raiz / "bank.npz")
     p.add_argument("--repo-asc", type=Path, default=raiz.parent / "AdaptiveConsistency")

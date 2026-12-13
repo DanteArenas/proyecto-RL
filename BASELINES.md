@@ -106,10 +106,10 @@ Para recorrer las grillas completas, se usan `PRESUPUESTOS_SC`, `MARGENES` y `UM
 ## Verificación contra ASC original
 
 ```bash
-python chequeo_asc.py
+python tests/chequeo_asc.py
 ```
 
-[chequeo_asc.py](chequeo_asc.py) utiliza `politica_asc` y la compara con el evaluador original sobre las primeras 40 respuestas en orden, con umbral 0,95. Las paradas coinciden; ambos utilizan 18.200 muestras. La accuracy es 81,26 % para ASC original y 81,41 % para el proyecto.
+[chequeo_asc.py](tests/chequeo_asc.py) utiliza `politica_asc` y la compara con el evaluador original sobre las primeras 40 respuestas en orden, con umbral 0,95. Las paradas coinciden; ambos utilizan 18.200 muestras. La accuracy es 81,26 % para ASC original y 81,41 % para el proyecto.
 
 La diferencia se explica por el desempate: ASC conserva la primera respuesta en aparecer y el proyecto la primera en alcanzar el conteo. Hay 10 líderes distintas en empates finales; solo dos cambian el acierto. El detalle está en [SIM.md](SIM.md).
 

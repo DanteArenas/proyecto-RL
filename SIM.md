@@ -107,10 +107,10 @@ Durante el desarrollo se usa validación. Prueba se reserva para la evaluación 
 Desde el directorio del proyecto, con el entorno activado:
 
 ```bash
-python chequeo_asc.py
+python tests/chequeo_asc.py
 ```
 
-[chequeo_asc.py](chequeo_asc.py) compara el simulador con `scripts/eval_outputs.py` del checkout local de AdaptiveConsistency. Usa las primeras 40 respuestas en su orden, sin remuestreo, y el umbral Beta 0,95. Verifica las decisiones del criterio Beta y los instantes de parada por pregunta. Incluye las dos preguntas excluidas en el denominador y añade sus 40 muestras al costo, comprobando previamente que ASC tampoco pueda convertir sus respuestas.
+[chequeo_asc.py](tests/chequeo_asc.py) compara el simulador con `scripts/eval_outputs.py` del checkout local de AdaptiveConsistency. Usa las primeras 40 respuestas en su orden, sin remuestreo, y el umbral Beta 0,95. Verifica las decisiones del criterio Beta y los instantes de parada por pregunta. Incluye las dos preguntas excluidas en el denominador y añade sus 40 muestras al costo, comprobando previamente que ASC tampoco pueda convertir sus respuestas.
 
 | Resultado | ASC original | Proyecto |
 |---|---:|---:|

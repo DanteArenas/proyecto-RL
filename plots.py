@@ -63,8 +63,8 @@ def graficar_curvas(resultados, resumen, fronteras,
 
     carpeta = Path(carpeta)
     carpeta.mkdir(parents=True, exist_ok=True)
-    nombres = {"sc": "SC fijo", "margen": "Margen", "asc": "ASC"}
-    colores = {"sc": "#257de0", "margen": "#c86b15", "asc": "#16836a"}
+    nombres = {"sc": "SC fijo", "margen": "Margen", "asc": "ASC", "dp": "DP"}
+    colores = {"sc": "#257de0", "margen": "#c86b15", "asc": "#16836a", "dp": "#8647b3"}
     _, preguntas, n_secuencias = np.asarray(resultados["N"]).shape
     conjunto = str(np.asarray(resultados["conjunto"]).item())
     etiqueta_conjunto = {"val": "Validación", "test": "Prueba"}.get(conjunto, conjunto)

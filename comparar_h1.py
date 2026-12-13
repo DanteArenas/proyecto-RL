@@ -145,7 +145,7 @@ def main():
     with args.salida.open("xb") as f:
         np.savez_compressed(f, **comparacion)
     with csv_salida.open("x", newline="") as f:
-        writer = csv.writer(f)
+        writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["presupuesto", "costo_asc", "costo_dp", "desacuerdo_asc",
                          "desacuerdo_dp", "delta_pp", "ic95_inferior_pp", "ic95_superior_pp"])
         for b, presupuesto in enumerate(comparacion["presupuestos"]):

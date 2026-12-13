@@ -8,6 +8,7 @@ Durante el desarrollo se usa exclusivamente validación. Este flujo no evalúa
 prueba ni selecciona políticas usando sus resultados.
 
 Uso desde proyecto-RL, con el entorno activado: python experimentos.py
+Para DP sobre las secuencias guardadas: python experimentos.py --metodo dp
 """
 
 import argparse
@@ -20,6 +21,11 @@ from baselines import (
     politica_sc, politica_margen, politica_asc,
 )
 from sim import SEMILLAS, cargar_banco, generar_secuencias, trayectorias, evaluar
+from dp import CAMPOS_BASE, CAMPOS_N3, estimar_modelo, resolver_dp, politica_dp
+from analisis import cargar_resultados, verificar_pareados
+
+
+LAMBDAS_DP = np.logspace(-4, 0, 20)
 
 
 def preparar_validacion(banco, n_secuencias=100):
@@ -84,6 +90,53 @@ def evaluar_baselines(banco, indices, estados):
     return resultados
 
 
+def evaluar_dp(banco, indices, estados, lambdas=LAMBDAS_DP,
+               campos=CAMPOS_BASE, n_secuencias_train=200):
+    """Estima una vez en entrenamiento y evalúa cada lambda en validación.
+
+    Reutiliza estados sin generar nuevas secuencias de evaluación. Conserva
+    métricas, respaldo en la parada efectiva y las tablas de cada solución
+    para recuperar las políticas sin volver a entrenar. No usa prueba.
+    """
+    if not np.array_equal(indices, banco["idx_val"]):
+        raise ValueError("evaluar_dp requiere los índices de validación del banco.")
+    if estados.ndim != 4 or estados.shape[2] != NMAX:
+        raise ValueError(f"Las trayectorias deben tener horizonte {NMAX}.")
+    lambdas = np.asarray(lambdas, dtype=float)
+    if (lambdas.ndim != 1 or lambdas.size == 0 or not np.isfinite(lambdas).all()
+            or (lambdas < 0).any() or len(np.unique(lambdas)) != len(lambdas)):
+        raise ValueError("lambdas debe ser un vector no vacío de costos finitos, distintos y no negativos.")
+
+    # El modelo es independiente de lambda: no repetimos su estimación.
+    modelo = estimar_modelo(banco, campos=campos, n_secuencias=n_secuencias_train)
+    claves = sorted(modelo["visitas"], key=lambda s: (s[-1], s))
+    estados_modelo = np.array(claves, dtype=np.int32)
+    familia = "dp" if modelo["campos"] == CAMPOS_BASE else "dp_n3"
+    resultados = []
+    for costo in lambdas:
+        solucion = resolver_dp(modelo, costo)
+        paradas, sin_datos = politica_dp(estados, solucion)
+        metricas = evaluar(banco, indices, estados, paradas)
+        # Solo cuenta el respaldo de la parada efectiva; posiciones posteriores
+        # y cierres obligatorios al horizonte no son decisiones por falta de datos.
+        respaldo = np.take_along_axis(
+            sin_datos, (metricas["N"] - 1)[..., None], axis=-1
+        )[..., 0]
+        resultados.append({
+            "familia": familia, "parametro": float(costo), **metricas,
+            "sin_datos": respaldo,
+            "valor_inicial": solucion["valor_inicial"],
+            "campos_estado": np.array(modelo["campos"]),
+            "estados_modelo": estados_modelo,
+            "acciones_modelo": np.array([solucion["acciones"][s] for s in claves]),
+            "valores_modelo": np.array([solucion["valores"][s] for s in claves]),
+            "indices_train": modelo["indices_train"],
+            "n_secuencias_train": modelo["n_secuencias"],
+            "semilla_modelo": modelo["semilla_muestreo"],
+        })
+    return resultados
+
+
 def guardar_resultados(banco, indices, secuencias, resultados,
                        ruta="results/baselines_val.npz"):
     """Guarda los resultados de validar las baselines y devuelve la ruta del NPZ.
@@ -114,6 +167,18 @@ def guardar_resultados(banco, indices, secuencias, resultados,
         if any(a.shape != secuencias.shape[:2] for a in arreglos):
             raise ValueError(f"Cada arreglo {campo} debe tener forma [preguntas, secuencias].")
         metricas[campo] = np.stack(arreglos)
+
+    # Las baselines conservan su formato. Para DP añadimos cobertura, valores
+    # predichos y tablas de política sin serializar diccionarios con pickle.
+    campos_dp = ("sin_datos", "valor_inicial", "campos_estado", "estados_modelo",
+                 "acciones_modelo", "valores_modelo", "indices_train",
+                 "n_secuencias_train", "semilla_modelo")
+    for campo in campos_dp:
+        presentes = [campo in r for r in resultados]
+        if any(presentes):
+            if not all(presentes):
+                raise ValueError(f"El campo opcional {campo} debe estar en todos los registros.")
+            metricas[campo] = np.stack([r[campo] for r in resultados])
 
     salida = Path(ruta)
     if salida.suffix != ".npz":
@@ -149,18 +214,67 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--banco", type=Path, default=Path("bank.npz"),
                         help="banco preparado por data.py")
-    parser.add_argument("--salida", type=Path, default=Path("results/baselines_val.npz"),
+    parser.add_argument("--metodo", choices=("baselines", "dp"), default="baselines")
+    parser.add_argument("--salida", type=Path,
                         help="NPZ de resultados; se reemplaza si ya existe")
+    parser.add_argument("--baselines", type=Path, default=Path("results/baselines_val.npz"),
+                        help="resultados que contienen las secuencias compartidas para DP")
+    parser.add_argument("--estado-dp", choices=("base", "n3"), default="base")
+    parser.add_argument("--n-secuencias-train", type=int, default=200)
     parser.add_argument("--n-secuencias", type=int, default=100,
                         help="secuencias por pregunta (100 en el experimento)")
     args = parser.parse_args()
+    if args.salida is None:
+        nombre = "baselines" if args.metodo == "baselines" else ("dp" if args.estado_dp == "base" else "dp_n3")
+        args.salida = Path(f"results/{nombre}_val.npz")
     if args.n_secuencias <= 0:
         parser.error("--n-secuencias debe ser positivo.")
     if args.salida.suffix != ".npz":
         parser.error("--salida debe terminar en .npz.")
+    if args.metodo == "dp" and args.salida.resolve() == args.baselines.resolve():
+        parser.error("La salida DP no puede sobrescribir el archivo de baselines.")
+    if args.n_secuencias_train <= 0:
+        parser.error("--n-secuencias-train debe ser positivo.")
 
     print(f"Cargando banco: {args.banco}", flush=True)
     banco = cargar_banco(args.banco)
+
+    if args.metodo == "dp":
+        referencia = cargar_resultados(args.baselines)
+        verificar_pareados(referencia, referencia)
+        if (referencia["conjunto"].item() != "val"
+                or not np.array_equal(referencia["indices"], banco["idx_val"])):
+            parser.error("Las baselines deben corresponder a la validación del banco.")
+        for campo in ("modelo", "dataset", "semillas", "semilla_division"):
+            if not np.array_equal(referencia[campo], banco[campo]):
+                parser.error(f"Las baselines no corresponden al banco en {campo}.")
+        if (referencia["semilla_muestreo"].item() != SEMILLAS["val"]
+                or referencia["nmax"].item() != NMAX
+                or referencia["muestras_banco"].item() != banco["answers"].shape[1]
+                or not referencia["con_reemplazo"].item()
+                or not np.array_equal(referencia["idx_original"], banco["idx_original"][banco["idx_val"]])):
+            parser.error("La configuración de muestreo o las preguntas originales no coinciden.")
+        secuencias = referencia["secuencias"]
+        indices = referencia["indices"]
+        if args.n_secuencias != secuencias.shape[1]:
+            parser.error("--n-secuencias debe coincidir con el archivo de baselines.")
+        esperadas = generar_secuencias(
+            banco, indices, n_secuencias=args.n_secuencias, nmax=NMAX, semilla=SEMILLAS["val"]
+        )
+        if not np.array_equal(secuencias, esperadas):
+            parser.error("Las secuencias guardadas no coinciden con el banco y la semilla de validación.")
+        print("Reutilizando las secuencias de validación de las baselines...", flush=True)
+        estados = trayectorias(secuencias)
+        campos = CAMPOS_BASE if args.estado_dp == "base" else CAMPOS_N3
+        print("Estimando el modelo y evaluando 20 valores de lambda...", flush=True)
+        resultados = evaluar_dp(banco, indices, estados, campos=campos,
+                                n_secuencias_train=args.n_secuencias_train)
+        salida = guardar_resultados(banco, indices, secuencias, resultados, args.salida)
+        verificar_pareados(referencia, cargar_resultados(salida))
+        print(f"Guardadas {len(resultados)} políticas DP pareadas en {salida}")
+        print(f"Cobertura de costo en validación: {min(r['N'].mean() for r in resultados):.4f} "
+              f"a {max(r['N'].mean() for r in resultados):.4f} muestras")
+        return
 
     # Preparamos únicamente validación. Las funciones siguientes reutilizan
     # sus índices y trayectorias; este flujo no accede a los índices de prueba.

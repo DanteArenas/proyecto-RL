@@ -17,6 +17,7 @@ El flujo utiliza exclusivamente las preguntas de validación. No entrena políti
 |---|---|---|
 | `preparar_validacion(banco, n_secuencias=100)` | Copia `idx_val`, genera secuencias con reemplazo y precalcula sus estados | Tupla `(indices, secuencias, estados)` |
 | `evaluar_baselines(banco, indices, estados)` | Recorre las grillas de SC, margen y ASC, llamando al evaluador común | Lista de 103 registros con familia, parámetro y métricas completas |
+| `evaluar_dp(banco, indices, estados, lambdas=LAMBDAS_DP, campos=CAMPOS_BASE, n_secuencias_train=200)` | Estima una vez el modelo en entrenamiento y evalúa cada costo en validación | Registros con métricas, cobertura, valores predichos y políticas recuperables |
 | `guardar_resultados(banco, indices, secuencias, resultados, ruta="results/baselines_val.npz")` | Guarda resultados, secuencias y metadatos en un NPZ comprimido | Ruta del archivo creado |
 | `main()` | Lee los argumentos y ejecuta las tres etapas anteriores, después de cargar el banco | No devuelve resultados; informa el progreso en la terminal |
 
@@ -120,6 +121,37 @@ with np.load("results/baselines_val.npz", allow_pickle=False) as resultados:
 
 El primer eje identifica la misma configuración en `familia`, `parametro` y las tres métricas. Conservar las observaciones por pregunta y secuencia permite hacer bootstrap pareado después sin repetir el experimento.
 
+## Evaluación de DP
+
+Con las baselines ya guardadas, se ejecuta:
+
+```bash
+python experimentos.py --metodo dp
+```
+
+El flujo carga las secuencias de `results/baselines_val.npz`, verifica su correspondencia con el banco y la configuración, y reconstruye sus trayectorias. No vuelve a evaluar las baselines. Estima el modelo una sola vez usando 200 secuencias por pregunta de entrenamiento y `SEMILLAS["train_dp"]`, y resuelve los 20 costos de `LAMBDAS_DP = np.logspace(-4, 0, 20)`.
+
+Los resultados se guardan aparte en `results/dp_val.npz`, en el mismo formato de métricas y procedencia. Se comprueba el pareo con las baselines. La salida DP no puede tener la misma ruta que el archivo de baselines.
+
+Opciones adicionales: `--baselines RUTA` elige el archivo de secuencias compartidas, `--n-secuencias-train` controla la cantidad de secuencias de estimación y `--estado-dp n3` utiliza la representación ampliada, con salida predeterminada `results/dp_n3_val.npz`. `--n-secuencias` debe coincidir con la cantidad guardada en las baselines. Sin `--metodo dp`, el comando conserva el flujo original de baselines.
+
+El NPZ de DP añade estos campos; `S_modelo` es la cantidad de estados visitados en entrenamiento y `D` la dimensión de su representación:
+
+| Campo | Forma y significado |
+|---|---|
+| `sin_datos` | `[P, Q, S]`, respaldo por falta de datos en la parada efectiva; excluye estados posteriores y cierres obligatorios |
+| `valor_inicial` | `[P]`, retorno predicho desde n=0, distinto del retorno observado en validación |
+| `campos_estado` | `[P, D]`, representación utilizada |
+| `estados_modelo` | `[P, S_modelo, D]`, claves de las tablas |
+| `acciones_modelo` | `[P, S_modelo]`, True=parar, False=continuar |
+| `valores_modelo` | `[P, S_modelo]`, valores calculados por la DP |
+| `indices_train` | `[P, preguntas_train]`, preguntas que estimaron el modelo |
+| `n_secuencias_train`, `semilla_modelo` | `[P]`, configuración de estimación |
+
+Cada `parametro` de DP representa lambda. Las claves y acciones guardadas permiten reconstruir una solución para `politica_dp` sin volver a estimar el modelo. Los casos sin datos de entrenamiento siguen aplicando el respaldo fijado en esa función. Se guardan todos los costos, sin filtrar por desempeño ni seleccionar políticas con prueba.
+
+La evaluación base comprobada cubre aproximadamente 1,15 a 10,77 muestras promedio en validación. Esto no obliga a la DP a usar 16 muestras: con costo bajo puede preferir parar antes. Siguen pendientes el diagnóstico de brecha en secuencias nuevas de entrenamiento, la ejecución de la ablación n3 y la comparación gráfica conjunta con las baselines.
+
 ## Alcance actual
 
 El archivo de resultados es local y queda excluido de Git por `.gitignore`. Se regenera ejecutando el coordinador; para reproducir las secuencias se necesita el mismo banco, los índices, la semilla y los parámetros de muestreo.
@@ -134,7 +166,7 @@ La selección se guarda por defecto en `results/baselines_val_seleccion.npz`. El
 
 La selección utiliza un NPZ sin objetos Python. Guarda las identidades de todas las políticas, un vector `frontera_indices` concatenado y `frontera_offsets` para identificar la frontera de cada familia. `indices_interpolacion` y `pesos_interpolacion` tienen forma `[familias, presupuestos, 2]` y usan índices globales del archivo fuente; `cubierto` indica cuáles son válidos. Los casos sin cobertura llevan índices `-1` y pesos `NaN`. Incluye además los resúmenes, las métricas interpoladas, los índices de preguntas, metadatos, la fecha UTC y hashes SHA-256 del archivo fuente y de las secuencias. `cargar_seleccion()` recupera esa información sin recalcular la selección.
 
-Las comparaciones entre archivos utilizan `verificar_pareados()` antes de calcular diferencias. El bootstrap recibe valores por pregunta y una función de estadístico escalar, manteniendo fijos políticas, fronteras y pesos; no remuestrea las secuencias como preguntas independientes. La tabla de factores necesita resultados de DP y Q-learning, que aún no están en este flujo.
+Las comparaciones entre archivos utilizan `verificar_pareados()` antes de calcular diferencias. El bootstrap recibe valores por pregunta y una función de estadístico escalar, manteniendo fijos políticas, fronteras y pesos; no remuestrea las secuencias como preguntas independientes. La tabla de factores aún está pendiente: requiere completar los diagnósticos, la ablación y Q-learning.
 
 Las dos curvas de `plots.py` están implementadas. Para redibujar la selección guardada se ejecuta `python plots.py results/baselines_val.npz`; no se vuelve a seleccionar ninguna política. La opción `--graficar` de `analisis.py` también permite dibujar después de crear una selección nueva. Las curvas no llevan bandas; los intervalos se reportarán en la tabla de factores. El uso está documentado en [PLOTS.md](PLOTS.md). Este coordinador tampoco evalúa prueba.
 

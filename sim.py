@@ -7,7 +7,7 @@ import numpy as np
 
 # Semillas de muestreo por conjunto; no son la semilla de división de data.py.
 # Todas las políticas de un mismo conjunto deben reutilizar sus secuencias.
-SEMILLAS = {"val": 1, "test": 2, "train_dp": 3, "train_eval": 4}
+SEMILLAS = {"val": 1, "test": 2, "train_dp": 3, "train_eval": 4, "qlearning": 5}
 
 
 def cargar_banco(ruta="bank.npz"):

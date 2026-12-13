@@ -1,7 +1,8 @@
 """Figuras finales con fronteras y mezclas congeladas en validación.
 
 Uso: python plots_prueba.py
-Lee los resultados existentes; no selecciona ni interpola políticas.
+Lee los resultados existentes; no selecciona ni recalibra mezclas.
+Versiona las figuras como *_v2 y densifica el trazado en costo lineal.
 """
 
 import argparse
@@ -70,6 +71,34 @@ def indices_frontera(seleccion, familia):
     return seleccion["frontera_indices"][inicio:fin]
 
 
+def curva_frontera(costos, desacuerdos, frontera, indices_mezclas, pesos):
+    """Densifica cada segmento en costo lineal, conservando el orden congelado.
+
+    Incluye los pesos ya fijados como vértices del trazado para que el símbolo
+    de cada mezcla caiga exactamente sobre la polilínea aun en un eje log.
+    Esto solo aproxima la curva en pantalla; no elige nuevas políticas o pesos.
+    """
+    x, y = [], []
+    def mismo_punto(a, b):
+        # Las fronteras guardadas retienen políticas duplicadas. Una mezcla
+        # puede referirse a otra copia del mismo extremo, sin ser adyacente.
+        return costos[a] == costos[b] and desacuerdos[a] == desacuerdos[b]
+
+    for a, b in zip(frontera[:-1], frontera[1:]):
+        t = list(np.linspace(0, 1, 50))
+        for idx, w in zip(indices_mezclas, pesos):
+            if mismo_punto(idx[0], a) and mismo_punto(idx[1], b):
+                t.append(w[1])
+            elif mismo_punto(idx[0], b) and mismo_punto(idx[1], a):
+                t.append(w[0])
+        t = np.unique(t)
+        x.extend((1 - t) * costos[a] + t * costos[b])
+        y.extend((1 - t) * desacuerdos[a] + t * desacuerdos[b])
+    if len(frontera) == 1:
+        return costos[frontera].copy(), desacuerdos[frontera].copy()
+    return np.asarray(x), np.asarray(y)
+
+
 def graficar(resultados, selecciones, mezclas, factores, carpeta):
     """Dibuja los resultados recibidos; guarda seis archivos nuevos."""
     import matplotlib
@@ -78,17 +107,21 @@ def graficar(resultados, selecciones, mezclas, factores, carpeta):
     from matplotlib.ticker import FixedLocator, ScalarFormatter, PercentFormatter
 
     carpeta = Path(carpeta)
-    nombres = ("h1_curvas_test", "h2_curvas_test", "factores_test")
+    nombres = ("h1_curvas_test_v2", "h2_curvas_test_v2", "factores_test_v2")
     destinos = [carpeta / f"{n}.{ext}" for n in nombres for ext in ("png", "pdf")]
     if any(r.exists() for r in destinos):
         raise FileExistsError("Las seis figuras deben ser nuevas; no se sobrescriben archivos.")
     carpeta.mkdir(parents=True, exist_ok=True)
 
-    def ejes(ax, etiqueta_x):
-        ax.set_xscale("log", base=2)
-        ax.xaxis.set_major_locator(FixedLocator([1, 2, 4, 8, 16]))
-        ax.xaxis.set_major_formatter(ScalarFormatter())
-        ax.set_xlim(.95, 17)
+    def ejes(ax, etiqueta_x, categorias=False):
+        if categorias:
+            ax.set_xticks([0, 1, 2], labels=["2", "4", "8"])
+            ax.set_xlim(-.4, 2.4)
+        else:
+            ax.set_xscale("log", base=2)
+            ax.xaxis.set_major_locator(FixedLocator([1, 2, 4, 8, 16]))
+            ax.xaxis.set_major_formatter(ScalarFormatter())
+            ax.set_xlim(.95, 17)
         ax.set_xlabel(etiqueta_x)
         ax.grid(alpha=.22)
         ax.set_axisbelow(True)
@@ -120,18 +153,21 @@ def graficar(resultados, selecciones, mezclas, factores, carpeta):
                 color = COLORES[familia]
                 ax.scatter(costos[todos], desacuerdos[todos], color=color, alpha=.22,
                            s=65, zorder=2)
-                ax.plot(costos[frontera], desacuerdos[frontera], color=color,
-                        linewidth=2.8, linestyle="--" if familia == "dp_n3" else "-",
-                        label=NOMBRES[familia], zorder=3)
                 f = int(np.flatnonzero(mezclas["familias"] == familia)[0])
                 cubierto = mezclas["cubierto"][f]
+                x_linea, y_linea = curva_frontera(
+                    costos, desacuerdos, frontera,
+                    mezclas["indices_politicas"][f, cubierto], mezclas["pesos"][f, cubierto])
+                ax.plot(x_linea, y_linea, color=color,
+                        linewidth=2.8, linestyle="--" if familia == "dp_n3" else "-",
+                        label=NOMBRES[familia], zorder=3)
                 ax.scatter(mezclas["costos"][f, cubierto], mezclas["desacuerdos"][f, cubierto],
                            marker=MARCAS[familia], s=150, edgecolors=color,
                            facecolors="white" if familia == "dp_n3" else color,
                            linewidths=2.3, zorder=5)
                 # Etiquetas con guía para distinguir las curvas superpuestas.
                 i = frontera[-1]
-                desplazamiento = {"sc": (-88, 30), "asc": (-60, -38),
+                desplazamiento = {"sc": (-105, 100), "asc": (-60, -38),
                                   "dp": (-105, 32), "dp_n3": (-95, -40)}[familia]
                 ax.annotate(NOMBRES[familia], (costos[i], desacuerdos[i]),
                             xytext=desplazamiento, textcoords="offset points", color=color,
@@ -140,6 +176,7 @@ def graficar(resultados, selecciones, mezclas, factores, carpeta):
                             bbox={"facecolor": "white", "edgecolor": "none", "alpha": .85}, zorder=6)
             ejes(ax, "Costo observado en prueba, E[N]")
             ax.set_ylabel("Desacuerdo con la referencia")
+            ax.yaxis.set_major_locator(FixedLocator([.10, .15, .20, .25]))
             ax.yaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
             ax.set_ylim(bottom=.07)
             ax.legend(frameon=False, loc="upper right")
@@ -156,7 +193,9 @@ def graficar(resultados, selecciones, mezclas, factores, carpeta):
             hipotesis = str(factores["hipotesis"][h])
             color = COLORES["dp" if hipotesis == "H1" else "dp_n3"]
             cubierto = factores["cubierto"][h]
-            x = factores["presupuestos"][cubierto]
+            if not np.array_equal(factores["presupuestos"], [2, 4, 8]):
+                raise ValueError("Los paneles categóricos requieren presupuestos 2, 4 y 8.")
+            x = np.arange(3)[cubierto]
             y = factores["delta"][h, cubierto] * 100
             ic = factores["intervalos_95"][h, cubierto] * 100
             # Se dibujan los extremos guardados, sin recalcular el bootstrap.
@@ -168,8 +207,8 @@ def graficar(resultados, selecciones, mezclas, factores, carpeta):
             ax.axhline(0, color="#555555", linewidth=1.4)
             if hipotesis == "H2":
                 ax.axhline(1, color="#555555", linestyle="--", linewidth=1.4)
-                ax.text(1.1, 1.03, "Umbral: 1 pp", fontsize=14, color="#555555")
-            ejes(ax, "Presupuesto fijado en validación")
+                ax.text(-.25, 1.03, "Umbral: 1 pp", fontsize=14, color="#555555")
+            ejes(ax, "Presupuesto fijado en validación", categorias=True)
             ax.set_ylabel(f"Δ {hipotesis} (puntos porcentuales)")
             ax.set_ylim(-.16, 1.9 if h == 0 else 1.2)
         fig.text(.09, .04,

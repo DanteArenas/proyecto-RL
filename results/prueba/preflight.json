@@ -1,0 +1,41 @@
+{
+  "verificado_utc": "2026-12-13T20:22:30.721666+00:00",
+  "entradas": {
+    "h1": {
+      "ruta": "/home/dantearenas/RL/proyecto-RL/results/h1_val.npz",
+      "sha256": "9a9b1ff745646ec9545a1d1799a3a505ed331ee8669f2a86306126aec963495f"
+    },
+    "h2": {
+      "ruta": "/home/dantearenas/RL/proyecto-RL/results/h2_val.npz",
+      "sha256": "a598740b36d0d922d1c43816ec9d3997e76cb5cd9753e2e9aadd57b0f016f27b"
+    },
+    "baselines_seleccion": {
+      "ruta": "/home/dantearenas/RL/proyecto-RL/results/baselines_val_seleccion.npz",
+      "sha256": "b0681ef949d01012a22e82107de7cf1492f51538c44981cc440a464ed03511db"
+    },
+    "baselines_val": {
+      "ruta": "/home/dantearenas/RL/proyecto-RL/results/baselines_val.npz",
+      "sha256": "084afeab26f842e940ad5f6769258ecb9c791032b5850692a6f51719df1b8ad8"
+    },
+    "dp_seleccion": {
+      "ruta": "/home/dantearenas/RL/proyecto-RL/results/dp_val_seleccion.npz",
+      "sha256": "d1d263732bb8a561e0726c19fd49c5c36e8795f93c50a131bb3e299c460d685b"
+    },
+    "dp_val": {
+      "ruta": "/home/dantearenas/RL/proyecto-RL/results/dp_val.npz",
+      "sha256": "9c36c1b4e96ee92c2aea864792be967f2b4394509ff60377fd800ea45ae08d2b"
+    },
+    "dp_n3_seleccion": {
+      "ruta": "/home/dantearenas/RL/proyecto-RL/results/dp_n3_val_seleccion.npz",
+      "sha256": "c3e4dbda50b48949951f81fdca3b7196b3826daa825d5a85aeb86b54e7feb465"
+    },
+    "dp_n3_val": {
+      "ruta": "/home/dantearenas/RL/proyecto-RL/results/dp_n3_val.npz",
+      "sha256": "d636f33db8e79f55b07cbcb2053ef77220e7912016375000a5cfdcf80a5966e4"
+    }
+  },
+  "n_secuencias": 100,
+  "nmax": 16,
+  "semilla_muestreo": 2,
+  "con_reemplazo": true
+}

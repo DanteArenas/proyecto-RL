@@ -1,0 +1,9 @@
+{
+  "finalizado_utc": "2026-12-13T20:23:05.294678+00:00",
+  "pareo_verificado": true,
+  "salidas": {
+    "results/prueba/baselines_test.npz": "b709554a598d156c159b50300515983ff6cfd7ed30f5f320b1968c671f888c0c",
+    "results/prueba/dp_test.npz": "ce1d06267633ca41e5eb4ec843f1c441a9e1b68d45818b0b09093e80b6c1b0a7",
+    "results/prueba/dp_n3_test.npz": "5d84912ec4e2426f410320c439192797d3a658ddee6034ebc0a674772a0eef77"
+  }
+}

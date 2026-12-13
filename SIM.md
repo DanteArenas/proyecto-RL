@@ -45,7 +45,7 @@ Los IDs representan respuestas y son locales a cada pregunta. La inválida `-1` 
 
 La semilla de `generar_secuencias` controla el muestreo y no modifica el generador aleatorio global. Con el mismo banco, índices, parámetros y semilla se obtienen las mismas secuencias. Es una semilla distinta en su función de la semilla que dividió las preguntas en entrenamiento, validación y prueba.
 
-Para los experimentos se usa explícitamente `SEMILLAS = {"val": 1, "test": 2, "train_dp": 3}`, definida en `sim.py`. Todas las políticas de validación comparten las secuencias generadas con `SEMILLAS["val"]`; prueba y estimación de la DP usan sus respectivas semillas. El valor predeterminado `semilla=0` de la función no selecciona automáticamente un conjunto: hay que pasar la semilla correspondiente.
+Para los experimentos se usa explícitamente `SEMILLAS = {"val": 1, "test": 2, "train_dp": 3, "train_eval": 4}`, definida en `sim.py`. Todas las políticas de validación comparten las secuencias generadas con `SEMILLAS["val"]`; prueba y estimación de la DP usan sus respectivas semillas. `train_eval` genera secuencias nuevas de entrenamiento para el diagnóstico de brecha, sin reestimar el modelo. El valor predeterminado `semilla=0` de la función no selecciona automáticamente un conjunto: hay que pasar la semilla correspondiente.
 
 ## Evaluación de una política
 

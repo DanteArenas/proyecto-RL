@@ -150,7 +150,9 @@ El NPZ de DP añade estos campos; `S_modelo` es la cantidad de estados visitados
 
 Cada `parametro` de DP representa lambda. Las claves y acciones guardadas permiten reconstruir una solución para `politica_dp` sin volver a estimar el modelo. Los casos sin datos de entrenamiento siguen aplicando el respaldo fijado en esa función. Se guardan todos los costos, sin filtrar por desempeño ni seleccionar políticas con prueba.
 
-La evaluación base comprobada cubre aproximadamente 1,15 a 10,77 muestras promedio en validación. Esto no obliga a la DP a usar 16 muestras: con costo bajo puede preferir parar antes. Siguen pendientes el diagnóstico de brecha en secuencias nuevas de entrenamiento, la ejecución de la ablación n3 y la comparación gráfica conjunta con las baselines.
+La evaluación base comprobada cubre aproximadamente 1,15 a 10,77 muestras promedio en validación. Esto no obliga a la DP a usar 16 muestras: con costo bajo puede preferir parar antes. La comparación conjunta con las baselines y el diagnóstico de brecha base ya están ejecutados; sigue pendiente la ejecución de la ablación n3.
+
+El diagnóstico se reproduce con `python diagnostico_dp.py`. Recupera las políticas base guardadas y las evalúa sobre 50 secuencias nuevas por pregunta de entrenamiento, con `SEMILLAS["train_eval"] = 4`. No reestima el modelo ni evalúa prueba. Guarda `results/dp_brecha_train.npz` y su CSV, sin sobrescribirlos. La tabla contiene el valor inicial predicho, el retorno observado medio `2*acuerdo - 1 - lambda*N`, la brecha definida como **predicho − observado** y la fracción de paradas por falta de datos, medida en `N-1`. El NPZ también conserva las secuencias, métricas, índices y procedencia para auditar el cálculo.
 
 ## Alcance actual
 

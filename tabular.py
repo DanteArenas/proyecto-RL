@@ -64,7 +64,8 @@ def preparar_episodios(banco, n_episodios=300_000, nmax=NMAX):
     return estados, ids, recompensas
 
 
-def entrenar_qlearning(estados, episodios, recompensas, lambda_, cada=10_000, nmax=NMAX):
+def entrenar_qlearning(estados, episodios, recompensas, lambda_, cada=10_000, nmax=NMAX,
+                      guardar_historial=False):
     """Actualizaciones online, sin descuento y sin observar el futuro al actuar."""
     if not np.isfinite(lambda_) or lambda_ < 0 or cada < 1:
         raise ValueError("Costo no negativo y período positivo requeridos.")
@@ -76,7 +77,9 @@ def entrenar_qlearning(estados, episodios, recompensas, lambda_, cada=10_000, nm
     decisiones_libres = (estados[:, 0] > 0) & (estados[:, -1] < nmax)
     terminal = estados[:, -1] == nmax
     rng = np.random.default_rng(np.random.SeedSequence(SEMILLAS["qlearning"]).spawn(2)[1])
-    puntos, cambios, valores = [], [], []
+    puntos, cambios, valores, muestras = [], [], [], []
+    politicas_control, conocidos_control = [], []
+    muestras_acumuladas = 0
     for e in range(len(episodios)):
         for t in range(nmax + 1):
             s = episodios[e, t]
@@ -107,15 +110,27 @@ def entrenar_qlearning(estados, episodios, recompensas, lambda_, cada=10_000, nm
             q[s, a] += (objetivo - q[s, a]) / visitas[s, a]
             if a == 1:
                 break
+        # t es el número de muestras al parar. La acción terminal no consume
+        # otra muestra y las inválidas ya están incluidas en ese contador.
+        muestras_acumuladas += t
         if (e + 1) % cada == 0 or e + 1 == len(episodios):
             actuales = acciones_codiciosas(q, estados, nmax)
             puntos.append(e + 1)
             cambios.append(np.count_nonzero(actuales != anteriores))
             valores.append(q[0, 0])  # En (0,0,0) solo continuar es admisible.
+            muestras.append(muestras_acumuladas)
+            if guardar_historial:
+                politicas_control.append(actuales.copy())
+                conocidos_control.append(visitas.sum(axis=1) > 0)
             anteriores = actuales.copy()
-    return {"Q": q, "visitas_sa": visitas, "acciones": anteriores,
+    resultado = {"Q": q, "visitas_sa": visitas, "acciones": anteriores,
             "episodios_control": np.array(puntos), "cambios_accion": np.array(cambios),
-            "valor_inicial_control": np.array(valores), "valor_inicial": q[0, 0]}
+            "valor_inicial_control": np.array(valores), "valor_inicial": q[0, 0],
+            "muestras_control": np.array(muestras)}
+    if guardar_historial:
+        resultado.update(acciones_control=np.array(politicas_control),
+                         conocidos_control=np.array(conocidos_control))
+    return resultado
 
 
 def main():

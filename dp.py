@@ -55,7 +55,7 @@ def estado_inicial(campos=CAMPOS_BASE):
     return clave_estado({"n1": 0, "n2": 0, "n3": 0, "n": 0}, campos)
 
 
-def estimar_modelo(banco, campos=CAMPOS_BASE, n_secuencias=200):
+def estimar_modelo(banco, campos=CAMPOS_BASE, n_secuencias=200, secuencias=None):
     """Estima el modelo agregado solo con preguntas de entrenamiento.
 
     Usa SEMILLAS['train_dp'] y NMAX. Devuelve campos, visitas C[s],
@@ -66,6 +66,8 @@ def estimar_modelo(banco, campos=CAMPOS_BASE, n_secuencias=200):
     ninguna política. P es un diccionario vacío en los estados terminales.
     En estados sin líder, p_acuerdo es cero; antes del horizonte esa acción
     de parada no estará permitida. Cambiar campos permite la ablación con n3.
+    secuencias permite reutilizar prefijos anidados [train, n_secuencias, NMAX]
+    de un muestreo de entrenamiento previamente generado con semilla train_dp.
     """
     campos = tuple(campos)
     inicial = estado_inicial(campos)
@@ -89,10 +91,19 @@ def estimar_modelo(banco, campos=CAMPOS_BASE, n_secuencias=200):
 
     # El número de secuencias por pregunta es uniforme: cada pregunta de
     # entrenamiento tiene el mismo peso al estimar las tablas agregadas.
-    secuencias = generar_secuencias(
-        banco, indices, n_secuencias=n_secuencias, nmax=NMAX,
-        semilla=SEMILLAS["train_dp"],
-    )
+    if secuencias is None:
+        secuencias = generar_secuencias(
+            banco, indices, n_secuencias=n_secuencias, nmax=NMAX,
+            semilla=SEMILLAS["train_dp"],
+        )
+    else:
+        secuencias = np.asarray(secuencias)
+        if (secuencias.shape != (len(indices), n_secuencias, NMAX)
+                or not np.issubdtype(secuencias.dtype, np.integer)):
+            raise ValueError("secuencias debe tener forma [train, n_secuencias, NMAX] e IDs enteros.")
+        for fila, q in zip(secuencias, indices):
+            if not np.isin(fila, respuestas[q]).all():
+                raise ValueError("Una secuencia contiene respuestas ajenas a su pregunta de entrenamiento.")
     episodios = len(indices) * n_secuencias
     visitas = Counter({inicial: episodios})
     coincidencias = Counter({inicial: 0})
